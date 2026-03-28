@@ -389,6 +389,124 @@ app.delete("/api/stats/game", (req, res) => {
   res.json({ ok: true, game });
 });
 
+/* ═══════════════════════════════════════════════════════
+   CRICKET STATS — match history & points table
+   ═══════════════════════════════════════════════════════ */
+const CRICKET_MATCHES_MAIN = path.join(__dirname, "cricket_matches_main.json");
+const CRICKET_MATCHES_TEST = path.join(__dirname, "cricket_matches_test.json");
+const CRICKET_STANDINGS_MAIN = path.join(__dirname, "cricket_standings_main.json");
+const CRICKET_STANDINGS_TEST = path.join(__dirname, "cricket_standings_test.json");
+
+let cricketTestMode = false;
+
+const cricketMatchesFile = () => cricketTestMode ? CRICKET_MATCHES_TEST : CRICKET_MATCHES_MAIN;
+const cricketStandingsFile = () => cricketTestMode ? CRICKET_STANDINGS_TEST : CRICKET_STANDINGS_MAIN;
+
+const loadJsonFile = (filePath, fallback) => {
+  try {
+    if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, "utf-8"));
+  } catch (e) { console.error("Error loading", filePath, e); }
+  return fallback;
+};
+
+const saveJsonFile = (filePath, data) => {
+  const tmp = filePath + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf-8");
+  fs.renameSync(tmp, filePath);
+};
+
+// Cricket test mode
+app.get("/api/cricket/testmode", (req, res) => {
+  res.json({ testMode: cricketTestMode });
+});
+
+app.post("/api/cricket/testmode", (req, res) => {
+  const { enabled } = req.body;
+  cricketTestMode = enabled === true;
+  console.log(`Cricket test mode ${cricketTestMode ? 'ENABLED' : 'DISABLED'}`);
+  res.json({ success: true, testMode: cricketTestMode });
+});
+
+// Save a match result
+app.post("/api/cricket/match", (req, res) => {
+  try {
+    const match = req.body;
+    if (!match || !match.id) return res.status(400).json({ error: "match data with id required" });
+    const matches = loadJsonFile(cricketMatchesFile(), []);
+    matches.push(match);
+    saveJsonFile(cricketMatchesFile(), matches);
+    console.log(`Cricket match saved (${cricketTestMode ? 'TEST' : 'MAIN'}): ${match.id}`);
+    res.json({ ok: true, total: matches.length });
+  } catch (e) {
+    console.error("Error saving cricket match", e);
+    res.status(500).json({ error: "failed to save match" });
+  }
+});
+
+// Get all matches
+app.get("/api/cricket/matches", (req, res) => {
+  res.json(loadJsonFile(cricketMatchesFile(), []));
+});
+
+// Save standings
+app.post("/api/cricket/standings", (req, res) => {
+  try {
+    const standings = req.body;
+    if (!Array.isArray(standings)) return res.status(400).json({ error: "standings array required" });
+    saveJsonFile(cricketStandingsFile(), standings);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error("Error saving cricket standings", e);
+    res.status(500).json({ error: "failed to save standings" });
+  }
+});
+
+// Get standings
+app.get("/api/cricket/standings", (req, res) => {
+  res.json(loadJsonFile(cricketStandingsFile(), []));
+});
+
+// Reset cricket stats — use ?mode=main|test|both (default: current mode)
+app.delete("/api/cricket/matches", (req, res) => {
+  const mode = req.query.mode || (cricketTestMode ? "test" : "main");
+  if (mode === "both" || mode === "main") saveJsonFile(CRICKET_MATCHES_MAIN, []);
+  if (mode === "both" || mode === "test") saveJsonFile(CRICKET_MATCHES_TEST, []);
+  console.log(`Cricket matches cleared: ${mode}`);
+  res.json({ ok: true, cleared: mode });
+});
+
+app.delete("/api/cricket/standings", (req, res) => {
+  const mode = req.query.mode || (cricketTestMode ? "test" : "main");
+  if (mode === "both" || mode === "main") saveJsonFile(CRICKET_STANDINGS_MAIN, []);
+  if (mode === "both" || mode === "test") saveJsonFile(CRICKET_STANDINGS_TEST, []);
+  console.log(`Cricket standings cleared: ${mode}`);
+  res.json({ ok: true, cleared: mode });
+});
+
+// Explicit clear endpoints (no query param needed)
+app.delete("/api/cricket/clear/main", (req, res) => {
+  saveJsonFile(CRICKET_MATCHES_MAIN, []);
+  saveJsonFile(CRICKET_STANDINGS_MAIN, []);
+  console.log("Cricket MAIN stats cleared");
+  res.json({ ok: true, cleared: "main" });
+});
+
+app.delete("/api/cricket/clear/test", (req, res) => {
+  saveJsonFile(CRICKET_MATCHES_TEST, []);
+  saveJsonFile(CRICKET_STANDINGS_TEST, []);
+  console.log("Cricket TEST stats cleared");
+  res.json({ ok: true, cleared: "test" });
+});
+
+app.delete("/api/cricket/clear/both", (req, res) => {
+  saveJsonFile(CRICKET_MATCHES_MAIN, []);
+  saveJsonFile(CRICKET_STANDINGS_MAIN, []);
+  saveJsonFile(CRICKET_MATCHES_TEST, []);
+  saveJsonFile(CRICKET_STANDINGS_TEST, []);
+  console.log("Cricket ALL stats cleared");
+  res.json({ ok: true, cleared: "both" });
+});
+
 app.listen(PORT, () => {
   console.log(`🚀 IPL Brawl 1v1 server running on http://localhost:${PORT}`);
   console.log(`📊 Brawl stats loaded: ${Object.keys(brawlStore.totals_1v1 || {}).length} players, ${Object.keys(brawlStore.games || {}).length} games`);

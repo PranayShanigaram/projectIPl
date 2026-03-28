@@ -71,7 +71,7 @@ interface MatchState {
   winner: string | null;
   winMargin: string | null;
   potm: PlayerOfMatch | null;
-  matchEndPhase: "winner" | "potm" | "table" | null;
+  matchEndPhase: "winner" | "scorecard" | "potm" | "table" | null;
   battingTeamIdx: 0 | 1;
   firstInningsScore: number;
   thisOverBalls: number[];
@@ -95,6 +95,60 @@ interface FloatingText {
 }
 
 /* ═══════════════════════════════════════════════════════
+   TOURNAMENT STANDINGS (persisted in localStorage)
+   ═══════════════════════════════════════════════════════ */
+interface TournamentStanding {
+  shortName: string;
+  played: number;
+  won: number;
+  lost: number;
+  tied: number;
+  totalRunsScored: number;
+  totalOversPlayed: number;   // decimal overs e.g. 19.3 → 19.5
+  totalRunsConceded: number;
+  totalOversBowled: number;
+  pts: number;
+}
+
+const TOURNAMENT_KEY_MAIN = "ipl_brawl_tournament_main";
+const TOURNAMENT_KEY_TEST = "ipl_brawl_tournament_test";
+
+const getTournamentKey = (test: boolean) => test ? TOURNAMENT_KEY_TEST : TOURNAMENT_KEY_MAIN;
+
+const getInitialStandings = (): TournamentStanding[] =>
+  IPL_TEAMS.map((t) => ({
+    shortName: t.shortName,
+    played: 0, won: 0, lost: 0, tied: 0,
+    totalRunsScored: 0, totalOversPlayed: 0,
+    totalRunsConceded: 0, totalOversBowled: 0,
+    pts: 0,
+  }));
+
+const loadStandings = (test: boolean): TournamentStanding[] => {
+  try {
+    const raw = localStorage.getItem(getTournamentKey(test));
+    if (!raw) return getInitialStandings();
+    const parsed = JSON.parse(raw) as TournamentStanding[];
+    const map = new Map(parsed.map((s) => [s.shortName, s]));
+    return IPL_TEAMS.map((t) => map.get(t.shortName) ?? {
+      shortName: t.shortName,
+      played: 0, won: 0, lost: 0, tied: 0,
+      totalRunsScored: 0, totalOversPlayed: 0,
+      totalRunsConceded: 0, totalOversBowled: 0,
+      pts: 0,
+    });
+  } catch { return getInitialStandings(); }
+};
+
+const saveStandings = (s: TournamentStanding[], test: boolean) =>
+  localStorage.setItem(getTournamentKey(test), JSON.stringify(s));
+
+const calcNRR = (s: TournamentStanding): number =>
+  s.totalOversBowled > 0 && s.totalOversPlayed > 0
+    ? (s.totalRunsScored / s.totalOversPlayed) - (s.totalRunsConceded / s.totalOversBowled)
+    : 0;
+
+/* ═══════════════════════════════════════════════════════
    CONSTANTS
    ═══════════════════════════════════════════════════════ */
 const BUBBLE_RADIUS = 50;
@@ -113,7 +167,30 @@ const BALL_LIFETIME_MS = 8000;
 const MAX_OVERS_PER_BOWLER = 4;
 const TICK_MS = 30;
 
-const BALL_VALUES = [1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 6, 6, -1, -1];
+// Dynamic ball value pools — more scoring early, more outs as wickets fall
+const getBallValue = (wickets: number): number => {
+  // Early innings (0-2 wickets): lots of scoring, few outs
+  // Mid innings (3-5): balanced
+  // Late innings (6-9): more outs, fewer boundaries
+  let pool: number[];
+  if (wickets <= 2) {
+    // Very batting-friendly: lots of 4s/6s, minimal outs
+    pool = [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 4, 6, 6, 6, -1];
+  } else if (wickets <= 4) {
+    // Still bat-friendly but more balanced
+    pool = [1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 6, 6, -1, -1];
+  } else if (wickets <= 6) {
+    // Balanced — pressure building
+    pool = [1, 1, 1, 2, 2, 3, 4, 4, 6, -1, -1, -1];
+  } else if (wickets <= 8) {
+    // Bowling-friendly: tail-enders struggle
+    pool = [1, 1, 1, 2, 2, 3, 4, 6, -1, -1, -1, -1];
+  } else {
+    // Last pair: very hard to score
+    pool = [1, 1, 2, 2, 3, 4, -1, -1, -1, -1, -1];
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+};
 const OUT_TYPES = ["bowled", "caught", "lbw", "run out"];
 const BALL_COLORS: Record<number, string> = {
   1: "#ffffff",
@@ -318,6 +395,63 @@ const CricketPage: React.FC = () => {
   const [matchTeams, setMatchTeams] = useState<
     [TeamMatchState, TeamMatchState] | null
   >(null);
+  const [testMode, setTestMode] = useState(false);
+  const [standings, setStandings] = useState<TournamentStanding[]>(() => loadStandings(false));
+
+  // When testMode changes, reload the correct standings
+  useEffect(() => {
+    setStandings(loadStandings(testMode));
+  }, [testMode]);
+
+  const handleMatchEnd = useCallback((
+    winner: string,
+    team1Short: string,
+    team2Short: string,
+    t1Score: number,
+    t1Overs: number,
+    t2Score: number,
+    t2Overs: number,
+    isTestMode: boolean,
+  ) => {
+    // Load the mode-specific standings fresh to avoid cross-mode contamination
+    const current = loadStandings(isTestMode);
+    const next = current.map((s) => ({ ...s }));
+    const s1 = next.find((s) => s.shortName === team1Short);
+    const s2 = next.find((s) => s.shortName === team2Short);
+    if (!s1 || !s2) return;
+    s1.played++;
+    s2.played++;
+    s1.totalRunsScored += t1Score;
+    s1.totalOversPlayed += t1Overs;
+    s1.totalRunsConceded += t2Score;
+    s1.totalOversBowled += t2Overs;
+    s2.totalRunsScored += t2Score;
+    s2.totalOversPlayed += t2Overs;
+    s2.totalRunsConceded += t1Score;
+    s2.totalOversBowled += t1Overs;
+    if (winner === "Tie!") {
+      s1.tied++; s2.tied++;
+      s1.pts += 1; s2.pts += 1;
+    } else if (winner === team1Short) {
+      s1.won++; s2.lost++; s1.pts += 2;
+    } else {
+      s2.won++; s1.lost++; s2.pts += 2;
+    }
+    saveStandings(next, isTestMode);
+    setStandings(next);
+    // Also save to server
+    fetch("http://localhost:5000/api/cricket/standings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(next),
+    }).catch(() => {});
+  }, []);
+
+  const resetTournament = useCallback(() => {
+    const fresh = getInitialStandings();
+    saveStandings(fresh, testMode);
+    setStandings(fresh);
+  }, [testMode]);
 
   /* ─── TEAM SELECT handlers ─── */
   const handleTeamClick = (t: IPLTeam) => {
@@ -399,6 +533,11 @@ const CricketPage: React.FC = () => {
     return (
       <MatchScreen
         initialTeams={matchTeams}
+        standings={standings}
+        testMode={testMode}
+        onTestModeChange={setTestMode}
+        onMatchEnd={handleMatchEnd}
+        onResetTournament={resetTournament}
         onBackToTeams={() => {
           setPhase("team-select");
           setSelectedTeams([null, null]);
@@ -1032,8 +1171,13 @@ const SquadPanel: React.FC<{
  * ═══════════════════════════════════════════════════════ */
 const MatchScreen: React.FC<{
   initialTeams: [TeamMatchState, TeamMatchState];
+  standings: TournamentStanding[];
+  testMode: boolean;
+  onTestModeChange: (v: boolean) => void;
+  onMatchEnd: (winner: string, t1Short: string, t2Short: string, t1Score: number, t1Overs: number, t2Score: number, t2Overs: number, isTestMode: boolean) => void;
+  onResetTournament: () => void;
   onBackToTeams: () => void;
-}> = ({ initialTeams, onBackToTeams }) => {
+}> = ({ initialTeams, standings, testMode, onTestModeChange, onMatchEnd, onResetTournament, onBackToTeams }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const arenaRef = useRef<HTMLDivElement | null>(null);
 
@@ -1046,7 +1190,6 @@ const MatchScreen: React.FC<{
   const [spikeSize, setSpikeSize] = useState(30);
   const [spikes, setSpikes] = useState<Spike[]>([]);
   const [showSettings, setShowSettings] = useState(false);
-  const [scorecardTab, setScorecardTab] = useState<0 | 1>(0);
 
   const [teams, setTeams] =
     useState<[TeamMatchState, TeamMatchState]>(initialTeams);
@@ -1069,6 +1212,9 @@ const MatchScreen: React.FC<{
   const [tossResult, setTossResult] = useState<string | null>(null);
   const [inningsTransition, setInningsTransition] = useState(false);
   const [gameStarted, setGameStarted] = useState(false);
+  const [autoPhase, setAutoPhase] = useState(true);
+  const autoPhaseRef = useRef(true);
+  const phaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* typed-array physics (3 bubbles) */
   const N = 3;
@@ -1095,6 +1241,9 @@ const MatchScreen: React.FC<{
   useEffect(() => {
     mRef.current = matchState;
   }, [matchState]);
+  useEffect(() => {
+    autoPhaseRef.current = autoPhase;
+  }, [autoPhase]);
 
   /* resize */
   useEffect(() => {
@@ -1340,12 +1489,47 @@ const MatchScreen: React.FC<{
     }, 2500);
   }, [setupInnings]);
 
+  const advancePhase = useCallback(() => {
+    const m = mRef.current;
+    if (!m.isComplete || !m.matchEndPhase) return;
+    const order: Array<"winner" | "scorecard" | "potm" | "table"> = ["winner", "scorecard", "potm", "table"];
+    const idx = order.indexOf(m.matchEndPhase);
+    if (idx < order.length - 1) {
+      const next = order[idx + 1];
+      mRef.current = { ...mRef.current, matchEndPhase: next };
+      setMatchState({ ...mRef.current });
+    }
+  }, []);
+
+  const scheduleAutoPhase = useCallback(() => {
+    if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current);
+    if (!autoPhaseRef.current) return;
+    phaseTimerRef.current = setTimeout(() => {
+      advancePhase();
+    }, 5000);
+  }, [advancePhase]);
+
+  // Auto-advance phases when matchEndPhase changes (if autoPhase enabled)
+  useEffect(() => {
+    if (!matchState.isComplete || !matchState.matchEndPhase) return;
+    if (matchState.matchEndPhase === "table") return; // don't auto-advance past table
+    if (autoPhase) {
+      scheduleAutoPhase();
+    }
+    return () => {
+      if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current);
+    };
+  }, [matchState.matchEndPhase, matchState.isComplete, autoPhase, scheduleAutoPhase]);
+
   const endMatch = useCallback((w: string) => {
     setIsRunning(false);
 
     const t = tRef.current;
     const m = mRef.current;
     const batTeam = t[m.battingTeamIdx];
+
+    // Sync final team scores to React state
+    setTeams([{ ...t[0] }, { ...t[1] }]);
 
     /* ── win margin ── */
     let margin = "";
@@ -1409,16 +1593,63 @@ const MatchScreen: React.FC<{
     const r1 = calcPotmScore(t[1]);
     const potm = r0.bestScore >= r1.bestScore ? r0.best : r1.best;
 
-    setMatchState((p) => ({ ...p, isComplete: true, winner: w, winMargin: margin, potm, matchEndPhase: "winner" }));
+    // Mutate the ref directly so the game loop's sync code doesn't overwrite
+    mRef.current = { ...mRef.current, isComplete: true, winner: w, winMargin: margin, potm, matchEndPhase: "winner" };
+    setMatchState({ ...mRef.current });
 
-    // Auto transition: winner → potm after 4s, potm → table after 4s
-    setTimeout(() => {
-      setMatchState((p) => ({ ...p, matchEndPhase: "potm" }));
-      setTimeout(() => {
-        setMatchState((p) => ({ ...p, matchEndPhase: "table" }));
-      }, 4000);
-    }, 4000);
-  }, []);
+    // Update tournament standings
+    const mEnd = mRef.current;
+    // Calculate decimal overs for NRR (e.g. 19 overs 3 balls → 19.5)
+    const toDecimalOvers = (overs: number, balls: number) => overs + balls / 6;
+    // Team at index 0 batted first (battingTeamIdx tells us who is batting in current innings)
+    // We need total scores from both innings perspective
+    const t1 = t[0], t2 = t[1];
+    const t1BatOvers = toDecimalOvers(
+      t1.wickets >= MAX_WICKETS || mEnd.battingTeamIdx !== 0 ? MAX_OVERS : mEnd.currentOver,
+      t1.wickets >= MAX_WICKETS || mEnd.battingTeamIdx !== 0 ? 0 : mEnd.ballsInCurrentOver
+    );
+    const t2BatOvers = toDecimalOvers(
+      t2.wickets >= MAX_WICKETS || mEnd.battingTeamIdx !== 1 ? MAX_OVERS : mEnd.currentOver,
+      t2.wickets >= MAX_WICKETS || mEnd.battingTeamIdx !== 1 ? 0 : mEnd.ballsInCurrentOver
+    );
+    // For the batting team in 2nd innings, if they won chasing, use actual overs faced
+    const bat2Idx = mEnd.battingTeamIdx;
+    const actualT1Overs = bat2Idx === 0 ? toDecimalOvers(mEnd.currentOver, mEnd.ballsInCurrentOver) : t1BatOvers;
+    const actualT2Overs = bat2Idx === 1 ? toDecimalOvers(mEnd.currentOver, mEnd.ballsInCurrentOver) : t2BatOvers;
+
+    onMatchEnd(w, t1.team.shortName, t2.team.shortName, t1.score, actualT1Overs, t2.score, actualT2Overs, testMode);
+
+    // Save match stats to server
+    const matchData = {
+      id: `${t1.team.shortName}_vs_${t2.team.shortName}_${Date.now()}`,
+      date: new Date().toISOString(),
+      mode: testMode ? "test" : "main",
+      winner: w,
+      winMargin: margin,
+      potm: potm.name,
+      potmTeam: potm.team,
+      teams: t.map(tm => ({
+        shortName: tm.team.shortName,
+        name: tm.team.name,
+        score: tm.score,
+        wickets: tm.wickets,
+        batting: tm.playing11.map((p, i) => {
+          const bs = tm.battingStats[i];
+          return { name: p.name, role: p.role, runs: bs.runs, balls: bs.balls, fours: bs.fours, sixes: bs.sixes, status: bs.status, outType: bs.outType };
+        }),
+        bowling: tm.bowlerIndices.map(idx => {
+          const p = tm.playing11[idx];
+          const bw = tm.bowlingStats[idx];
+          return { name: p.name, role: p.role, overs: `${bw.overs}.${bw.ballsInOver}`, maidens: bw.maidens, runs: bw.runsConceded, wickets: bw.wickets };
+        }),
+      })),
+    };
+    fetch("http://localhost:5000/api/cricket/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(matchData),
+    }).catch(() => {});
+  }, [onMatchEnd, testMode]);
 
   /* ═════════════ GAME LOOP ═════════════ */
   useLayoutEffect(() => {
@@ -1587,8 +1818,7 @@ const MatchScreen: React.FC<{
             dy = y[ti] - y[2];
           const ang =
             Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.3;
-          const val =
-            BALL_VALUES[Math.floor(Math.random() * BALL_VALUES.length)];
+          const val = getBallValue(batTeam.wickets);
           ballsRef.current.push({
             id: _nextBallId++,
             x: x[2],
@@ -1760,7 +1990,7 @@ const MatchScreen: React.FC<{
       );
 
       /* sync react */
-      if (changed || wicketBubble >= 0) {
+      if ((changed || wicketBubble >= 0) && !mRef.current.isComplete) {
         setTeams([{ ...tRef.current[0] }, { ...tRef.current[1] }]);
         setMatchState({ ...mRef.current });
       }
@@ -1943,7 +2173,7 @@ const MatchScreen: React.FC<{
   const resetMatch = () => {
     setIsRunning(false);
     setGameStarted(false);
-    setMatchState({
+    const freshMatch: MatchState = {
       innings: 1,
       ballsInCurrentOver: 0,
       currentOver: 0,
@@ -1957,7 +2187,9 @@ const MatchScreen: React.FC<{
       firstInningsScore: 0,
       thisOverBalls: [],
       currentOverRunsOnly: 0,
-    });
+    };
+    mRef.current = freshMatch;
+    setMatchState(freshMatch);
     setTeams((p) => [
       {
         ...p[0],
@@ -1988,290 +2220,6 @@ const MatchScreen: React.FC<{
   };
 
   const fmtOv = (o: number, b: number) => `${o}.${b}`;
-
-  /* ─── SCORECARDS ─── */
-  const ScorecardBatting = () => {
-    const t0 = teams[0],
-      t1 = teams[1];
-    return (
-      <div style={{ display: "flex", gap: 4 }}>
-        {[t0, t1].map((tm, ti) => (
-          <React.Fragment key={ti}>
-            {ti === 1 && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  padding: "0 2px",
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    color: "#ffd700",
-                    writingMode: "vertical-lr",
-                  }}
-                >
-                  VS
-                </span>
-              </div>
-            )}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: tm.team.primaryColor,
-                  marginBottom: 4,
-                  textAlign: "center",
-                }}
-              >
-                {tm.team.shortName} · {tm.score}/{tm.wickets}
-              </div>
-              {tm.playing11.map((p, i) => {
-                const bs = tm.battingStats[i];
-                const sr =
-                  bs.balls > 0
-                    ? ((bs.runs / bs.balls) * 100).toFixed(0)
-                    : "-";
-                return (
-                  <div
-                    key={i}
-                    style={{
-                      fontSize: 9,
-                      padding: "3px 4px",
-                      marginBottom: 1,
-                      borderRadius: 4,
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      background:
-                        bs.status === "batting"
-                          ? `${tm.team.primaryColor}22`
-                          : "transparent",
-                      borderLeft:
-                        bs.status === "batting"
-                          ? `2px solid ${tm.team.primaryColor}`
-                          : "2px solid transparent",
-                    }}
-                  >
-                    <div
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      <span
-                        style={{
-                          color:
-                            bs.status === "batting"
-                              ? "#fff"
-                              : bs.status === "out"
-                              ? "#888"
-                              : "#555",
-                          fontWeight:
-                            bs.status === "batting" ? 700 : 400,
-                        }}
-                      >
-                        {p.name.split(" ").pop()}
-                      </span>
-                      {p.isCaptain && (
-                        <span
-                          style={{
-                            color: "#ffd700",
-                            marginLeft: 2,
-                          }}
-                        >
-                          ©
-                        </span>
-                      )}
-                      {bs.status === "out" && bs.outType && (
-                        <span
-                          style={{
-                            color: "#ef5350",
-                            marginLeft: 2,
-                            fontSize: 8,
-                          }}
-                        >
-                          ({bs.outType})
-                        </span>
-                      )}
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 3,
-                        flexShrink: 0,
-                        color:
-                          bs.status === "dnb" ? "#444" : "#aaa",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          color:
-                            bs.status === "dnb"
-                              ? "#444"
-                              : "#fff",
-                          minWidth: 16,
-                          textAlign: "right",
-                        }}
-                      >
-                        {bs.status === "dnb" ? "-" : bs.runs}
-                      </span>
-                      <span
-                        style={{
-                          color: "#666",
-                          minWidth: 14,
-                          textAlign: "right",
-                        }}
-                      >
-                        ({bs.status === "dnb" ? "-" : bs.balls})
-                      </span>
-                      {bs.status !== "dnb" && (
-                        <span
-                          style={{
-                            color: "#888",
-                            minWidth: 22,
-                            textAlign: "right",
-                          }}
-                        >
-                          {sr}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </React.Fragment>
-        ))}
-      </div>
-    );
-  };
-
-  const ScorecardBowling = () => {
-    const t0 = teams[0],
-      t1 = teams[1];
-    return (
-      <div style={{ display: "flex", gap: 4 }}>
-        {[t0, t1].map((tm, ti) => (
-          <React.Fragment key={ti}>
-            {ti === 1 && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  padding: "0 2px",
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    color: "#ffd700",
-                    writingMode: "vertical-lr",
-                  }}
-                >
-                  VS
-                </span>
-              </div>
-            )}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: tm.team.primaryColor,
-                  marginBottom: 4,
-                  textAlign: "center",
-                }}
-              >
-                {tm.team.shortName} Bowling
-              </div>
-              {tm.bowlerIndices.map((idx) => {
-                const p = tm.playing11[idx];
-                const s = tm.bowlingStats[idx];
-                const totBalls = s.overs * 6 + s.ballsInOver;
-                if (totBalls === 0 && s.wickets === 0) return null;
-                const econ =
-                  totBalls > 0
-                    ? ((s.runsConceded / totBalls) * 6).toFixed(1)
-                    : "-";
-                return (
-                  <div
-                    key={idx}
-                    style={{
-                      fontSize: 9,
-                      padding: "3px 4px",
-                      marginBottom: 1,
-                      display: "flex",
-                      justifyContent: "space-between",
-                      borderRadius: 4,
-                    }}
-                  >
-                    <span
-                      style={{
-                        color: "#ccc",
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {p.name.split(" ").pop()}
-                    </span>
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 3,
-                        flexShrink: 0,
-                        color: "#aaa",
-                      }}
-                    >
-                      <span>
-                        {s.overs}.{s.ballsInOver}
-                      </span>
-                      <span>-</span>
-                      <span>{s.maidens}</span>
-                      <span>-</span>
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          color: "#fff",
-                        }}
-                      >
-                        {s.runsConceded}
-                      </span>
-                      <span>-</span>
-                      <span
-                        style={{
-                          fontWeight: 700,
-                          color: "#ef5350",
-                        }}
-                      >
-                        {s.wickets}
-                      </span>
-                      <span
-                        style={{ color: "#888", minWidth: 22 }}
-                      >
-                        E{econ}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </React.Fragment>
-        ))}
-      </div>
-    );
-  };
 
   /* ─── Scoreboard panel contents ─── */
   const batIdx = matchState.battingTeamIdx;
@@ -2389,308 +2337,12 @@ const MatchScreen: React.FC<{
               </div>
             </div>
           )}
-
-          {/* Match complete — animated overlay */}
-          {matchState.isComplete && matchState.winner && (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "rgba(0,0,0,0.92)",
-                zIndex: 1000,
-              }}
-            >
-              <style>{`
-                @keyframes matchPopIn { 0%{transform:scale(0.3);opacity:0} 60%{transform:scale(1.08);opacity:1} 100%{transform:scale(1)} }
-                @keyframes matchPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.1)} }
-                @keyframes matchSlideUp { 0%{transform:translateY(40px);opacity:0} 100%{transform:translateY(0);opacity:1} }
-                @keyframes matchGlow { 0%,100%{box-shadow:0 0 20px rgba(255,215,0,0.4)} 50%{box-shadow:0 0 60px rgba(255,215,0,0.8)} }
-                @keyframes confettiFall { 0%{transform:translateY(-100%) rotate(0deg);opacity:1} 100%{transform:translateY(100vh) rotate(720deg);opacity:0} }
-                @keyframes matchFadeIn { 0%{opacity:0} 100%{opacity:1} }
-                .confetti-piece { position:absolute; width:8px; height:8px; animation:confettiFall 3s ease-in forwards; }
-              `}</style>
-
-              {/* Confetti */}
-              {matchState.matchEndPhase === "winner" && Array.from({ length: 30 }).map((_, i) => (
-                <div key={i} className="confetti-piece" style={{
-                  left: `${Math.random() * 100}%`,
-                  top: `-${Math.random() * 10}%`,
-                  background: ["#ffd700", "#ff4081", "#4caf50", "#2196f3", "#ff9800", "#e040fb"][i % 6],
-                  borderRadius: i % 3 === 0 ? "50%" : "0",
-                  animationDelay: `${Math.random() * 2}s`,
-                  animationDuration: `${2 + Math.random() * 2}s`,
-                }} />
-              ))}
-
-              {/* Phase: Winner */}
-              {matchState.matchEndPhase === "winner" && (
-                <div style={{ textAlign: "center", animation: "matchPopIn 0.6s ease-out" }}>
-                  <div style={{ fontSize: 72, marginBottom: 8, animation: "matchPulse 1.5s infinite" }}>🏆</div>
-                  <h1 style={{
-                    color: matchState.winner === "Tie!" ? "#ffd54f" : (
-                      teams.find(t => t.team.shortName === matchState.winner)?.team.primaryColor ?? "#4caf50"
-                    ),
-                    fontSize: 42,
-                    fontWeight: 900,
-                    margin: "0 0 8px",
-                    letterSpacing: 3,
-                    textShadow: "0 0 30px rgba(255,215,0,0.6)",
-                  }}>
-                    {matchState.winner === "Tie!" ? "MATCH TIED!" : `${matchState.winner} WINS!`}
-                  </h1>
-                  <div style={{
-                    fontSize: 22,
-                    fontWeight: 600,
-                    color: "#ffd54f",
-                    marginBottom: 16,
-                    animation: "matchSlideUp 0.8s ease-out 0.3s both",
-                  }}>
-                    {matchState.winMargin}
-                  </div>
-                  <div style={{
-                    display: "flex",
-                    gap: 24,
-                    justifyContent: "center",
-                    animation: "matchSlideUp 0.8s ease-out 0.5s both",
-                  }}>
-                    {teams.map((tm, i) => (
-                      <div key={i} style={{
-                        padding: "12px 20px",
-                        borderRadius: 10,
-                        background: `${tm.team.primaryColor}22`,
-                        border: `2px solid ${tm.team.primaryColor}`,
-                      }}>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: tm.team.primaryColor }}>{tm.team.shortName}</div>
-                        <div style={{ fontSize: 28, fontWeight: 800, color: "#fff" }}>{tm.score}/{tm.wickets}</div>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={{ marginTop: 20, animation: "matchFadeIn 1s ease 1s both" }}>
-                    <button
-                      onClick={() => setMatchState(p => ({ ...p, matchEndPhase: "potm" }))}
-                      style={{
-                        padding: "8px 20px",
-                        background: "rgba(255,255,255,0.1)",
-                        border: "1px solid rgba(255,255,255,0.3)",
-                        color: "#ccc",
-                        borderRadius: 6,
-                        cursor: "pointer",
-                        fontSize: 12,
-                      }}
-                    >
-                      Skip →
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Phase: Player of the Match */}
-              {matchState.matchEndPhase === "potm" && matchState.potm && (
-                <div style={{ textAlign: "center", animation: "matchPopIn 0.6s ease-out" }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#ffd700", letterSpacing: 3, marginBottom: 12 }}>
-                    ⭐ PLAYER OF THE MATCH ⭐
-                  </div>
-                  <div style={{
-                    display: "inline-block",
-                    padding: "28px 44px",
-                    borderRadius: 16,
-                    background: `linear-gradient(135deg, ${matchState.potm.teamColor}33, rgba(0,0,0,0.8))`,
-                    border: `3px solid ${matchState.potm.teamColor}`,
-                    animation: "matchGlow 2s infinite",
-                    minWidth: 260,
-                  }}>
-                    <div style={{
-                      width: 80, height: 80, borderRadius: "50%",
-                      background: `linear-gradient(135deg, ${matchState.potm.teamColor}, ${matchState.potm.teamColor}88)`,
-                      margin: "0 auto 12px",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 28, fontWeight: 900, color: "#fff",
-                      border: "3px solid #ffd700",
-                    }}>
-                      {getInitials(matchState.potm.name)}
-                    </div>
-                    <div style={{ fontSize: 24, fontWeight: 800, color: "#fff", marginBottom: 4 }}>
-                      {matchState.potm.name}
-                    </div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: matchState.potm.teamColor, marginBottom: 16 }}>
-                      {matchState.potm.team}
-                    </div>
-                    <div style={{ display: "flex", gap: 20, justifyContent: "center" }}>
-                      {matchState.potm.batting !== "-" && (
-                        <div style={{
-                          padding: "8px 16px",
-                          borderRadius: 8,
-                          background: "rgba(76,175,80,0.15)",
-                          border: "1px solid rgba(76,175,80,0.4)",
-                        }}>
-                          <div style={{ fontSize: 10, color: "#81c784", fontWeight: 600, marginBottom: 2 }}>BATTING</div>
-                          <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>🏏 {matchState.potm.batting}</div>
-                        </div>
-                      )}
-                      {matchState.potm.bowling !== "-" && (
-                        <div style={{
-                          padding: "8px 16px",
-                          borderRadius: 8,
-                          background: "rgba(239,83,80,0.15)",
-                          border: "1px solid rgba(239,83,80,0.4)",
-                        }}>
-                          <div style={{ fontSize: 10, color: "#ef5350", fontWeight: 600, marginBottom: 2 }}>BOWLING</div>
-                          <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>🎳 {matchState.potm.bowling}</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div style={{ marginTop: 20, animation: "matchFadeIn 1s ease 0.5s both" }}>
-                    <button
-                      onClick={() => setMatchState(p => ({ ...p, matchEndPhase: "table" }))}
-                      style={{
-                        padding: "8px 20px",
-                        background: "rgba(255,255,255,0.1)",
-                        border: "1px solid rgba(255,255,255,0.3)",
-                        color: "#ccc",
-                        borderRadius: 6,
-                        cursor: "pointer",
-                        fontSize: 12,
-                      }}
-                    >
-                      Skip →
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Phase: Points Table */}
-              {matchState.matchEndPhase === "table" && (
-                <div style={{ textAlign: "center", animation: "matchPopIn 0.5s ease-out", maxWidth: 600, width: "90%" }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#ffd700", letterSpacing: 3, marginBottom: 16 }}>
-                    📊 POINTS TABLE
-                  </div>
-                  <table style={{
-                    width: "100%",
-                    borderCollapse: "collapse",
-                    background: "rgba(20,20,20,0.95)",
-                    borderRadius: 12,
-                    overflow: "hidden",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                  }}>
-                    <thead>
-                      <tr style={{ background: "rgba(107,68,255,0.3)" }}>
-                        {["#", "Team", "P", "W", "L", "NRR", "Pts"].map(h => (
-                          <th key={h} style={{
-                            padding: "10px 8px",
-                            fontSize: 12,
-                            fontWeight: 700,
-                            color: "#ffd700",
-                            textAlign: h === "Team" ? "left" : "center",
-                            borderBottom: "2px solid rgba(255,215,0,0.3)",
-                          }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(() => {
-                        const rows = teams.map((tm, i) => {
-                          const won = matchState.winner === tm.team.shortName;
-                          const tied = matchState.winner === "Tie!";
-                          const opp = i === 0 ? teams[1] : teams[0];
-                          // NRR = (runs scored / overs faced) - (runs conceded / overs bowled)
-                          const batOvers = Math.max(0.1, tm.wickets >= MAX_WICKETS ? MAX_OVERS : matchState.innings === 2 && i === matchState.battingTeamIdx
-                            ? matchState.currentOver + matchState.ballsInCurrentOver / 6
-                            : MAX_OVERS);
-                          const bowlOvers = Math.max(0.1, opp.wickets >= MAX_WICKETS ? MAX_OVERS : matchState.innings === 2 && i !== matchState.battingTeamIdx
-                            ? matchState.currentOver + matchState.ballsInCurrentOver / 6
-                            : MAX_OVERS);
-                          const nrr = (tm.score / batOvers) - (opp.score / bowlOvers);
-                          return {
-                            team: tm,
-                            played: 1,
-                            won: won ? 1 : 0,
-                            lost: tied ? 0 : won ? 0 : 1,
-                            nrr,
-                            pts: won ? 2 : tied ? 1 : 0,
-                          };
-                        }).sort((a, b) => b.pts - a.pts || b.nrr - a.nrr);
-                        return rows.map((row, idx) => (
-                          <tr key={idx} style={{
-                            background: row.pts > 0 ? `${row.team.team.primaryColor}11` : "transparent",
-                            borderBottom: "1px solid rgba(255,255,255,0.05)",
-                          }}>
-                            <td style={{ padding: "10px 8px", textAlign: "center", fontSize: 13, fontWeight: 700, color: "#888" }}>
-                              {idx + 1}
-                            </td>
-                            <td style={{ padding: "10px 8px", textAlign: "left" }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                <div style={{
-                                  width: 24, height: 24, borderRadius: "50%",
-                                  background: `linear-gradient(135deg,${row.team.team.primaryColor},${row.team.team.secondaryColor})`,
-                                  display: "flex", alignItems: "center", justifyContent: "center",
-                                  fontSize: 7, fontWeight: 800, color: row.team.team.textColor,
-                                }}>
-                                  {row.team.team.shortName}
-                                </div>
-                                <span style={{ fontSize: 14, fontWeight: 700, color: row.team.team.primaryColor }}>
-                                  {row.team.team.name}
-                                </span>
-                              </div>
-                            </td>
-                            <td style={{ padding: "10px 8px", textAlign: "center", fontSize: 14, color: "#ccc" }}>{row.played}</td>
-                            <td style={{ padding: "10px 8px", textAlign: "center", fontSize: 14, fontWeight: 700, color: "#4caf50" }}>{row.won}</td>
-                            <td style={{ padding: "10px 8px", textAlign: "center", fontSize: 14, fontWeight: 700, color: "#ef5350" }}>{row.lost}</td>
-                            <td style={{ padding: "10px 8px", textAlign: "center", fontSize: 14, fontWeight: 600, color: row.nrr >= 0 ? "#4caf50" : "#ef5350" }}>
-                              {row.nrr >= 0 ? "+" : ""}{row.nrr.toFixed(3)}
-                            </td>
-                            <td style={{ padding: "10px 8px", textAlign: "center", fontSize: 16, fontWeight: 800, color: "#ffd700" }}>{row.pts}</td>
-                          </tr>
-                        ));
-                      })()}
-                    </tbody>
-                  </table>
-                  <div style={{ marginTop: 24, display: "flex", gap: 10, justifyContent: "center", animation: "matchSlideUp 0.5s ease-out 0.3s both" }}>
-                    <button
-                      onClick={() => { resetMatch(); setTimeout(startMatch, 100); }}
-                      style={{
-                        padding: "12px 30px",
-                        background: "linear-gradient(90deg,#6b44ff,#a855f7)",
-                        border: "none",
-                        color: "#fff",
-                        borderRadius: 8,
-                        cursor: "pointer",
-                        fontWeight: 700,
-                        fontSize: 15,
-                        letterSpacing: 1,
-                      }}
-                    >
-                      🔄 Play Again
-                    </button>
-                    <button
-                      onClick={onBackToTeams}
-                      style={{
-                        padding: "12px 30px",
-                        background: "rgba(255,255,255,0.08)",
-                        border: "1px solid rgba(255,255,255,0.2)",
-                        color: "#fff",
-                        borderRadius: 8,
-                        cursor: "pointer",
-                        fontWeight: 700,
-                        fontSize: 15,
-                      }}
-                    >
-                      ↩ Back to Teams
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* SCOREBOARD PANEL */}
         <div
           style={{
-            width: 280,
+            width: 320,
             height: "100vh",
             background: "rgba(8,8,8,0.95)",
             borderLeft: "3px solid rgba(61,59,59,0.55)",
@@ -2699,7 +2351,8 @@ const MatchScreen: React.FC<{
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            padding: 8,
+            justifyContent: "center",
+            padding: 10,
           }}
         >
           {/* Match header */}
@@ -2714,7 +2367,7 @@ const MatchScreen: React.FC<{
           >
             <div
               style={{
-                fontSize: 12,
+                fontSize: 14,
                 fontWeight: 700,
                 color: "#ffd700",
                 letterSpacing: 1,
@@ -2723,7 +2376,7 @@ const MatchScreen: React.FC<{
               🏏 {batting.team.shortName} vs {bowling.team.shortName}
             </div>
             <div
-              style={{ fontSize: 10, color: "#888", marginTop: 2 }}
+              style={{ fontSize: 12, color: "#888", marginTop: 2 }}
             >
               {matchState.innings === 1
                 ? "1st Innings"
@@ -2733,7 +2386,7 @@ const MatchScreen: React.FC<{
             {matchState.target && (
               <div
                 style={{
-                  fontSize: 11,
+                  fontSize: 13,
                   color: "#ef5350",
                   marginTop: 3,
                   fontWeight: 600,
@@ -2786,7 +2439,7 @@ const MatchScreen: React.FC<{
               <span
                 style={{
                   color: "#fff",
-                  fontSize: 12,
+                  fontSize: 14,
                   fontWeight: 700,
                 }}
               >
@@ -2803,13 +2456,13 @@ const MatchScreen: React.FC<{
               <span
                 style={{
                   color: "#fff",
-                  fontSize: 24,
+                  fontSize: 28,
                   fontWeight: 700,
                 }}
               >
                 {batting.score}/{batting.wickets}
               </span>
-              <span style={{ color: "#aaa", fontSize: 12 }}>
+              <span style={{ color: "#aaa", fontSize: 14 }}>
                 (
                 {fmtOv(
                   matchState.currentOver,
@@ -2859,7 +2512,7 @@ const MatchScreen: React.FC<{
                     >
                       {getInitials(p.name)}
                     </div>
-                    <span style={{ color: "#ccc", fontSize: 9 }}>
+                    <span style={{ color: "#ccc", fontSize: 11 }}>
                       {p.name.split(" ").pop()}: {bs.runs}({bs.balls})
                     </span>
                   </div>
@@ -2882,7 +2535,7 @@ const MatchScreen: React.FC<{
               <div
                 style={{
                   color: "#888",
-                  fontSize: 9,
+                  fontSize: 11,
                   marginBottom: 3,
                 }}
               >
@@ -2902,10 +2555,10 @@ const MatchScreen: React.FC<{
                       display: "inline-flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      width: 20,
-                      height: 20,
+                      width: 22,
+                      height: 22,
                       borderRadius: "50%",
-                      fontSize: 9,
+                      fontSize: 10,
                       fontWeight: 700,
                       background:
                         v === -1
@@ -2966,7 +2619,7 @@ const MatchScreen: React.FC<{
               <span
                 style={{
                   color: "#fff",
-                  fontSize: 12,
+                  fontSize: 14,
                   fontWeight: 700,
                 }}
               >
@@ -2974,7 +2627,7 @@ const MatchScreen: React.FC<{
               </span>
             </div>
             {matchState.innings === 2 && (
-              <div style={{ color: "#aaa", fontSize: 11 }}>
+              <div style={{ color: "#aaa", fontSize: 13 }}>
                 1st Inn:{" "}
                 <span style={{ color: "#fff", fontWeight: 600 }}>
                   {matchState.firstInningsScore}
@@ -3016,7 +2669,7 @@ const MatchScreen: React.FC<{
                   >
                     {getInitials(bp.name)}
                   </div>
-                  <span style={{ color: "#ccc", fontSize: 9 }}>
+                  <span style={{ color: "#ccc", fontSize: 11 }}>
                     {bp.name.split(" ").pop()}: {bs.overs}.
                     {bs.ballsInOver}-{bs.runsConceded}-{bs.wickets}
                   </span>
@@ -3036,11 +2689,11 @@ const MatchScreen: React.FC<{
               marginBottom: 6,
             }}
           >
-            <span style={{ color: "#888", fontSize: 10 }}>CRR: </span>
+            <span style={{ color: "#888", fontSize: 12 }}>CRR: </span>
             <span
               style={{
                 color: "#fff",
-                fontSize: 12,
+                fontSize: 14,
                 fontWeight: 600,
               }}
             >
@@ -3058,7 +2711,7 @@ const MatchScreen: React.FC<{
                 <span
                   style={{
                     color: "#888",
-                    fontSize: 10,
+                    fontSize: 12,
                     marginLeft: 6,
                   }}
                 >
@@ -3067,7 +2720,7 @@ const MatchScreen: React.FC<{
                 <span
                   style={{
                     color: "#ef5350",
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight: 600,
                   }}
                 >
@@ -3085,85 +2738,308 @@ const MatchScreen: React.FC<{
             )}
           </div>
 
-          {/* Detailed Scorecards */}
-          {gameStarted && (
+        </div>
+        {/* End of SCOREBOARD PANEL */}
+
+        {/* Match complete — full-width animated overlay (covers arena + scoreboard) */}
+        {matchState.isComplete && matchState.winner && (
             <div
               style={{
-                borderTop: "1px solid rgba(255,255,255,0.1)",
-                paddingTop: 6,
-                width: "100%",
+                position: "absolute",
+                inset: 0,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "rgba(0,0,0,0.92)",
+                zIndex: 1000,
+                overflow: "auto",
               }}
             >
-              <div
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: "#ffd700",
-                  letterSpacing: 1,
-                  marginBottom: 4,
-                  textAlign: "center",
-                }}
-              >
-                INDIVIDUAL SCORECARDS
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  gap: 4,
-                  marginBottom: 8,
-                }}
-              >
-                <button
-                  onClick={() => setScorecardTab(0)}
-                  style={{
-                    flex: 1,
-                    padding: 6,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    border: "none",
-                    borderRadius: 6,
-                    cursor: "pointer",
-                    background:
-                      scorecardTab === 0
-                        ? teams[0].team.primaryColor
-                        : "rgba(255,255,255,0.08)",
-                    color:
-                      scorecardTab === 0
-                        ? teams[0].team.textColor
-                        : "#888",
-                  }}
-                >
-                  🏏 Batting
-                </button>
-                <button
-                  onClick={() => setScorecardTab(1)}
-                  style={{
-                    flex: 1,
-                    padding: 6,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    border: "none",
-                    borderRadius: 6,
-                    cursor: "pointer",
-                    background:
-                      scorecardTab === 1
-                        ? "#ef5350"
-                        : "rgba(255,255,255,0.08)",
-                    color: scorecardTab === 1 ? "#fff" : "#888",
-                  }}
-                >
-                  🎳 Bowling
-                </button>
-              </div>
-              {scorecardTab === 0 ? (
-                <ScorecardBatting />
-              ) : (
-                <ScorecardBowling />
+              <style>{`
+                @keyframes matchPopIn { 0%{transform:scale(0.3);opacity:0} 60%{transform:scale(1.08);opacity:1} 100%{transform:scale(1)} }
+                @keyframes matchPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.1)} }
+                @keyframes matchSlideUp { 0%{transform:translateY(40px);opacity:0} 100%{transform:translateY(0);opacity:1} }
+                @keyframes matchGlow { 0%,100%{box-shadow:0 0 20px rgba(255,215,0,0.4)} 50%{box-shadow:0 0 60px rgba(255,215,0,0.8)} }
+                @keyframes confettiFall { 0%{transform:translateY(-100%) rotate(0deg);opacity:1} 100%{transform:translateY(100vh) rotate(720deg);opacity:0} }
+                @keyframes matchFadeIn { 0%{opacity:0} 100%{opacity:1} }
+                .confetti-piece { position:absolute; width:8px; height:8px; animation:confettiFall 3s ease-in forwards; }
+              `}</style>
+
+              {/* Confetti */}
+              {matchState.matchEndPhase === "winner" && Array.from({ length: 30 }).map((_, i) => (
+                <div key={i} className="confetti-piece" style={{
+                  left: `${Math.random() * 100}%`,
+                  top: `-${Math.random() * 10}%`,
+                  background: ["#ffd700", "#ff4081", "#4caf50", "#2196f3", "#ff9800", "#e040fb"][i % 6],
+                  borderRadius: i % 3 === 0 ? "50%" : "0",
+                  animationDelay: `${Math.random() * 2}s`,
+                  animationDuration: `${2 + Math.random() * 2}s`,
+                }} />
+              ))}
+
+              {/* Phase 1: Winner */}
+              {matchState.matchEndPhase === "winner" && (
+                <div style={{ textAlign: "center", animation: "matchPopIn 0.6s ease-out" }}>
+                  <div style={{ fontSize: 72, marginBottom: 8, animation: "matchPulse 1.5s infinite" }}>🏆</div>
+                  <h1 style={{
+                    color: matchState.winner === "Tie!" ? "#ffd54f" : (
+                      teams.find(t => t.team.shortName === matchState.winner)?.team.primaryColor ?? "#4caf50"
+                    ),
+                    fontSize: 42, fontWeight: 900, margin: "0 0 8px", letterSpacing: 3,
+                    textShadow: "0 0 30px rgba(255,215,0,0.6)",
+                  }}>
+                    {matchState.winner === "Tie!" ? "MATCH TIED!" : `${matchState.winner} WINS!`}
+                  </h1>
+                  <div style={{ fontSize: 22, fontWeight: 600, color: "#ffd54f", marginBottom: 16, animation: "matchSlideUp 0.8s ease-out 0.3s both" }}>
+                    {matchState.winMargin}
+                  </div>
+                  <div style={{ display: "flex", gap: 24, justifyContent: "center", animation: "matchSlideUp 0.8s ease-out 0.5s both" }}>
+                    {teams.map((tm, i) => (
+                      <div key={i} style={{ padding: "12px 20px", borderRadius: 10, background: `${tm.team.primaryColor}22`, border: `2px solid ${tm.team.primaryColor}` }}>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: tm.team.primaryColor }}>{tm.team.shortName}</div>
+                        <div style={{ fontSize: 28, fontWeight: 800, color: "#fff" }}>{tm.score}/{tm.wickets}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Phase 2: Detailed Scorecards — side-by-side, compact, no scroll */}
+              {matchState.matchEndPhase === "scorecard" && (
+                <div style={{ animation: "matchPopIn 0.5s ease-out", width: "96%", maxWidth: 1200, height: "92vh", display: "flex", flexDirection: "column", padding: "8px 0" }}>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: "#ffd700", letterSpacing: 3, marginBottom: 8, textAlign: "center" }}>
+                    📋 MATCH SCORECARD
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flex: 1, minHeight: 0 }}>
+                    {teams.map((tm, ti) => {
+                      const isWinner = matchState.winner === tm.team.shortName;
+                      return (
+                        <div key={ti} style={{
+                          flex: 1, background: "rgba(20,20,20,0.95)", borderRadius: 10, padding: "10px 12px",
+                          border: `2px solid ${isWinner ? "#ffd700" : tm.team.primaryColor + "44"}`,
+                          display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto",
+                        }}>
+                          {/* Team header */}
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, paddingBottom: 4, borderBottom: `1px solid ${tm.team.primaryColor}44` }}>
+                            <div style={{
+                              width: 30, height: 30, borderRadius: "50%",
+                              background: `linear-gradient(135deg,${tm.team.primaryColor},${tm.team.secondaryColor})`,
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              fontSize: 8, fontWeight: 800, color: tm.team.textColor, flexShrink: 0,
+                            }}>
+                              {tm.team.shortName}
+                            </div>
+                            <div>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: tm.team.primaryColor }}>{tm.team.shortName}</div>
+                              <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>
+                                {tm.score}/{tm.wickets}
+                                {isWinner && <span style={{ color: "#ffd700", fontSize: 13, marginLeft: 6 }}>🏆</span>}
+                              </div>
+                            </div>
+                          </div>
+                          {/* Batting */}
+                          <div style={{ marginBottom: 6 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: "#81c784", letterSpacing: 1, marginBottom: 3 }}>🏏 BATTING</div>
+                            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                              <thead>
+                                <tr>
+                                  {["Batter", "R", "B", "4s", "6s", "SR"].map(h => (
+                                    <th key={h} style={{ padding: "2px 4px", fontSize: 10, fontWeight: 700, color: "#888", textAlign: h === "Batter" ? "left" : "center", borderBottom: "1px solid rgba(255,255,255,0.1)" }}>{h}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {tm.playing11.map((p, i) => {
+                                  const bs = tm.battingStats[i];
+                                  if (bs.status === "dnb") return null;
+                                  const sr = bs.balls > 0 ? ((bs.runs / bs.balls) * 100).toFixed(0) : "0";
+                                  return (
+                                    <tr key={i} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                                      <td style={{ padding: "2px 4px", fontSize: 12 }}>
+                                        <span style={{ color: bs.status === "batting" ? "#fff" : "#aaa", fontWeight: bs.status === "batting" ? 700 : 400 }}>
+                                          {p.name.split(" ").length > 1 ? p.name.split(" ").slice(-1)[0] : p.name}
+                                        </span>
+                                        {bs.status === "out" && bs.outType && <span style={{ color: "#ef5350", fontSize: 10, marginLeft: 2 }}>({bs.outType})</span>}
+                                        {bs.status === "batting" && <span style={{ color: "#4caf50", fontSize: 10, marginLeft: 2 }}>*</span>}
+                                      </td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 12, fontWeight: 700, color: bs.runs >= 50 ? "#ffd700" : "#fff" }}>{bs.runs}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 11, color: "#aaa" }}>{bs.balls}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 11, color: bs.fours > 0 ? "#81c784" : "#555" }}>{bs.fours}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 11, color: bs.sixes > 0 ? "#ffd54f" : "#555" }}>{bs.sixes}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 11, color: parseFloat(sr) > 150 ? "#4caf50" : parseFloat(sr) < 80 ? "#ef5350" : "#aaa" }}>{sr}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                          {/* Bowling */}
+                          <div>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: "#ef5350", letterSpacing: 1, marginBottom: 3 }}>🎳 BOWLING</div>
+                            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                              <thead>
+                                <tr>
+                                  {["Bowler", "O", "M", "R", "W", "Econ"].map(h => (
+                                    <th key={h} style={{ padding: "2px 4px", fontSize: 10, fontWeight: 700, color: "#888", textAlign: h === "Bowler" ? "left" : "center", borderBottom: "1px solid rgba(255,255,255,0.1)" }}>{h}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {tm.bowlerIndices.map((idx) => {
+                                  const p = tm.playing11[idx];
+                                  const bw = tm.bowlingStats[idx];
+                                  const totBalls = bw.overs * 6 + bw.ballsInOver;
+                                  if (totBalls === 0 && bw.wickets === 0) return null;
+                                  const econ = totBalls > 0 ? ((bw.runsConceded / totBalls) * 6).toFixed(1) : "-";
+                                  return (
+                                    <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                                      <td style={{ padding: "2px 4px", fontSize: 12, color: "#ccc" }}>{p.name.split(" ").pop()}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 11, color: "#aaa" }}>{bw.overs}.{bw.ballsInOver}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 11, color: bw.maidens > 0 ? "#81c784" : "#555" }}>{bw.maidens}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 12, fontWeight: 700, color: "#fff" }}>{bw.runsConceded}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 12, fontWeight: 700, color: bw.wickets > 0 ? "#ef5350" : "#555" }}>{bw.wickets}</td>
+                                      <td style={{ padding: "2px 4px", textAlign: "center", fontSize: 11, color: econ !== "-" && parseFloat(econ) < 7 ? "#4caf50" : econ !== "-" && parseFloat(econ) > 10 ? "#ef5350" : "#aaa" }}>{econ}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Phase 3: Player of the Match */}
+              {matchState.matchEndPhase === "potm" && matchState.potm && (
+                <div style={{ textAlign: "center", animation: "matchPopIn 0.6s ease-out" }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#ffd700", letterSpacing: 3, marginBottom: 12 }}>
+                    ⭐ PLAYER OF THE MATCH ⭐
+                  </div>
+                  <div style={{
+                    display: "inline-block", padding: "28px 44px", borderRadius: 16,
+                    background: `linear-gradient(135deg, ${matchState.potm.teamColor}33, rgba(0,0,0,0.8))`,
+                    border: `3px solid ${matchState.potm.teamColor}`, animation: "matchGlow 2s infinite", minWidth: 260,
+                  }}>
+                    <div style={{
+                      width: 80, height: 80, borderRadius: "50%",
+                      background: `linear-gradient(135deg, ${matchState.potm.teamColor}, ${matchState.potm.teamColor}88)`,
+                      margin: "0 auto 12px", display: "flex", alignItems: "center", justifyContent: "center",
+                      fontSize: 28, fontWeight: 900, color: "#fff", border: "3px solid #ffd700",
+                    }}>
+                      {getInitials(matchState.potm.name)}
+                    </div>
+                    <div style={{ fontSize: 24, fontWeight: 800, color: "#fff", marginBottom: 4 }}>{matchState.potm.name}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: matchState.potm.teamColor, marginBottom: 16 }}>{matchState.potm.team}</div>
+                    <div style={{ display: "flex", gap: 20, justifyContent: "center" }}>
+                      {matchState.potm.batting !== "-" && (
+                        <div style={{ padding: "8px 16px", borderRadius: 8, background: "rgba(76,175,80,0.15)", border: "1px solid rgba(76,175,80,0.4)" }}>
+                          <div style={{ fontSize: 10, color: "#81c784", fontWeight: 600, marginBottom: 2 }}>BATTING</div>
+                          <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>🏏 {matchState.potm.batting}</div>
+                        </div>
+                      )}
+                      {matchState.potm.bowling !== "-" && (
+                        <div style={{ padding: "8px 16px", borderRadius: 8, background: "rgba(239,83,80,0.15)", border: "1px solid rgba(239,83,80,0.4)" }}>
+                          <div style={{ fontSize: 10, color: "#ef5350", fontWeight: 600, marginBottom: 2 }}>BOWLING</div>
+                          <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>🎳 {matchState.potm.bowling}</div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Phase 4: Tournament Points Table — all 10 IPL teams */}
+              {matchState.matchEndPhase === "table" && (
+                <div style={{ textAlign: "center", animation: "matchPopIn 0.5s ease-out", maxWidth: 700, width: "95%", maxHeight: "90vh", overflowY: "auto", padding: "10px 0" }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#ffd700", letterSpacing: 3, marginBottom: 16 }}>
+                    📊 IPL 2026 POINTS TABLE
+                  </div>
+                  <table style={{
+                    width: "100%", borderCollapse: "collapse",
+                    background: "rgba(20,20,20,0.95)", borderRadius: 12, overflow: "hidden",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                  }}>
+                    <thead>
+                      <tr style={{ background: "rgba(107,68,255,0.3)" }}>
+                        {["#", "Team", "P", "W", "L", "T", "NRR", "Pts"].map(h => (
+                          <th key={h} style={{
+                            padding: "10px 6px", fontSize: 11, fontWeight: 700, color: "#ffd700",
+                            textAlign: h === "Team" ? "left" : "center",
+                            borderBottom: "2px solid rgba(255,215,0,0.3)",
+                          }}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {standings
+                        .map((s) => ({ ...s, nrr: calcNRR(s) }))
+                        .sort((a, b) => b.pts - a.pts || b.nrr - a.nrr)
+                        .map((row, idx) => {
+                          const iplTeam = IPL_TEAMS.find(t => t.shortName === row.shortName);
+                          if (!iplTeam) return null;
+                          const isPlaying = teams.some(t => t.team.shortName === row.shortName);
+                          return (
+                            <tr key={row.shortName} style={{
+                              background: isPlaying ? `${iplTeam.primaryColor}15` : "transparent",
+                              borderBottom: "1px solid rgba(255,255,255,0.05)",
+                              transition: "background 0.3s",
+                            }}>
+                              <td style={{ padding: "8px 6px", textAlign: "center", fontSize: 13, fontWeight: 700, color: idx < 4 ? "#4caf50" : "#888" }}>
+                                {idx + 1}
+                              </td>
+                              <td style={{ padding: "8px 6px", textAlign: "left" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                  <div style={{
+                                    width: 24, height: 24, borderRadius: "50%", flexShrink: 0,
+                                    background: `linear-gradient(135deg,${iplTeam.primaryColor},${iplTeam.secondaryColor})`,
+                                    display: "flex", alignItems: "center", justifyContent: "center",
+                                    fontSize: 7, fontWeight: 800, color: iplTeam.textColor,
+                                  }}>
+                                    {iplTeam.shortName}
+                                  </div>
+                                  <span style={{ fontSize: 13, fontWeight: 700, color: isPlaying ? iplTeam.primaryColor : "#bbb" }}>
+                                    {iplTeam.shortName}
+                                  </span>
+                                </div>
+                              </td>
+                              <td style={{ padding: "8px 6px", textAlign: "center", fontSize: 13, color: "#ccc" }}>{row.played}</td>
+                              <td style={{ padding: "8px 6px", textAlign: "center", fontSize: 13, fontWeight: 700, color: "#4caf50" }}>{row.won}</td>
+                              <td style={{ padding: "8px 6px", textAlign: "center", fontSize: 13, fontWeight: 700, color: row.lost > 0 ? "#ef5350" : "#555" }}>{row.lost}</td>
+                              <td style={{ padding: "8px 6px", textAlign: "center", fontSize: 13, color: row.tied > 0 ? "#ffd54f" : "#555" }}>{row.tied}</td>
+                              <td style={{ padding: "8px 6px", textAlign: "center", fontSize: 13, fontWeight: 600, color: row.nrr >= 0 ? "#4caf50" : "#ef5350" }}>
+                                {row.played > 0 ? (row.nrr >= 0 ? "+" : "") + row.nrr.toFixed(3) : "-"}
+                              </td>
+                              <td style={{ padding: "8px 6px", textAlign: "center", fontSize: 15, fontWeight: 800, color: "#ffd700" }}>{row.pts}</td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                  <div style={{ marginTop: 6, fontSize: 10, color: "#666", textAlign: "center" }}>
+                    Top 4 qualify for playoffs • Points persist across matches
+                  </div>
+                  <div style={{ marginTop: 16, display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", animation: "matchSlideUp 0.5s ease-out 0.3s both" }}>
+                    <button onClick={() => { resetMatch(); setTimeout(startMatch, 100); }}
+                      style={{ padding: "12px 30px", background: "linear-gradient(90deg,#6b44ff,#a855f7)", border: "none", color: "#fff", borderRadius: 8, cursor: "pointer", fontWeight: 700, fontSize: 15, letterSpacing: 1 }}>
+                      🔄 Play Again
+                    </button>
+                    <button onClick={onBackToTeams}
+                      style={{ padding: "12px 30px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", borderRadius: 8, cursor: "pointer", fontWeight: 700, fontSize: 15 }}>
+                      ↩ Back to Teams
+                    </button>
+                    <button onClick={() => { if (confirm("Reset all tournament data? This cannot be undone.")) { onResetTournament(); } }}
+                      style={{ padding: "12px 20px", background: "rgba(239,83,80,0.15)", border: "1px solid rgba(239,83,80,0.3)", color: "#ef5350", borderRadius: 8, cursor: "pointer", fontWeight: 600, fontSize: 12 }}>
+                      🗑 Reset Tournament
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           )}
         </div>
-      </div>
 
       {/* CONTROLS PANEL */}
       <div
@@ -3263,6 +3139,105 @@ const MatchScreen: React.FC<{
               🔄 Reset
             </button>
           </div>
+
+          {/* Test Mode toggle */}
+          <div style={{ display: "flex", gap: 6, marginBottom: 10, alignItems: "center" }}>
+            <label style={{
+              flex: 1, display: "flex", alignItems: "center", gap: 6,
+              padding: "6px 10px", borderRadius: 8, cursor: "pointer",
+              background: testMode ? "rgba(255,152,0,0.2)" : "rgba(255,255,255,0.05)",
+              border: `1px solid ${testMode ? "#ff9800" : "rgba(255,255,255,0.1)"}`,
+            }}>
+              <input type="checkbox" checked={testMode}
+                onChange={(e) => {
+                  const v = e.target.checked;
+                  onTestModeChange(v);
+                  fetch("http://localhost:5000/api/cricket/testmode", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ enabled: v }),
+                  }).catch(() => {});
+                }}
+                style={{ marginRight: 2 }}
+              />
+              <span style={{ color: testMode ? "#ff9800" : "#888", fontSize: 11, fontWeight: 600 }}>
+                🧪 {testMode ? "TEST MODE" : "Test Mode"}
+              </span>
+            </label>
+          </div>
+
+          {/* Clear Stats buttons */}
+          <div style={{ display: "flex", gap: 4, marginBottom: 10, width: "100%" }}>
+            <button
+              onClick={() => {
+                if (!confirm("Clear MAIN stats (matches + standings)?")) return;
+                fetch("http://localhost:5000/api/cricket/clear/main", { method: "DELETE" }).catch(() => {});
+                localStorage.removeItem("ipl_brawl_tournament_main");
+                if (!testMode) onResetTournament();
+              }}
+              style={{ flex: 1, padding: "5px 4px", fontSize: 10, fontWeight: 600, border: "none", borderRadius: 6, cursor: "pointer", background: "rgba(239,83,80,0.15)", color: "#ef5350" }}
+            >🗑 Main</button>
+            <button
+              onClick={() => {
+                if (!confirm("Clear TEST stats (matches + standings)?")) return;
+                fetch("http://localhost:5000/api/cricket/clear/test", { method: "DELETE" }).catch(() => {});
+                localStorage.removeItem("ipl_brawl_tournament_test");
+                if (testMode) onResetTournament();
+              }}
+              style={{ flex: 1, padding: "5px 4px", fontSize: 10, fontWeight: 600, border: "none", borderRadius: 6, cursor: "pointer", background: "rgba(255,152,0,0.15)", color: "#ff9800" }}
+            >🗑 Test</button>
+            <button
+              onClick={() => {
+                if (!confirm("Clear ALL stats (main + test)?")) return;
+                fetch("http://localhost:5000/api/cricket/clear/both", { method: "DELETE" }).catch(() => {});
+                localStorage.removeItem("ipl_brawl_tournament_main");
+                localStorage.removeItem("ipl_brawl_tournament_test");
+                onResetTournament();
+              }}
+              style={{ flex: 1, padding: "5px 4px", fontSize: 10, fontWeight: 600, border: "none", borderRadius: 6, cursor: "pointer", background: "rgba(239,83,80,0.25)", color: "#ff5252" }}
+            >🗑 Both</button>
+          </div>
+
+          {/* Auto / Manual phase toggle */}
+          <div style={{ display: "flex", gap: 6, marginBottom: 10, alignItems: "center" }}>
+            <button
+              onClick={() => setAutoPhase(true)}
+              style={{
+                flex: 1, padding: "6px", fontSize: 11, fontWeight: 700,
+                border: "none", borderRadius: "8px 0 0 8px", cursor: "pointer",
+                background: autoPhase ? "#4caf50" : "rgba(255,255,255,0.08)",
+                color: autoPhase ? "#fff" : "#888",
+              }}
+            >
+              Auto (5s)
+            </button>
+            <button
+              onClick={() => setAutoPhase(false)}
+              style={{
+                flex: 1, padding: "6px", fontSize: 11, fontWeight: 700,
+                border: "none", borderRadius: "0 8px 8px 0", cursor: "pointer",
+                background: !autoPhase ? "#6b44ff" : "rgba(255,255,255,0.08)",
+                color: !autoPhase ? "#fff" : "#888",
+              }}
+            >
+              Manual
+            </button>
+          </div>
+
+          {/* Next Phase button (manual mode or always visible during end phases) */}
+          {matchState.isComplete && matchState.matchEndPhase && matchState.matchEndPhase !== "table" && (
+            <button
+              onClick={advancePhase}
+              style={{
+                width: "100%", padding: "10px", marginBottom: 10,
+                background: "linear-gradient(90deg,#6b44ff,#a855f7)",
+                color: "#fff", border: "none", borderRadius: 8,
+                cursor: "pointer", fontWeight: 700, fontSize: 13, letterSpacing: 1,
+              }}
+            >
+              Next Phase →
+            </button>
+          )}
 
           <button
             onClick={() => setShowSettings(!showSettings)}
