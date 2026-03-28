@@ -83,20 +83,37 @@
       "gameIndex": "game-5",
       "brawlMode": "1v1",
       "winner": "Toland Drump"
+    },
+    "brawl-1v1-1774689004235": {
+      "players": {
+        "Khayatholla Ahamenei": {
+          "hits": 1,
+          "kills": 0,
+          "wins": 0
+        },
+        "Toland Drump": {
+          "hits": 1,
+          "kills": 0,
+          "wins": 0
+        }
+      },
+      "createdAt": 1774689014625,
+      "gameIndex": "game-6",
+      "brawlMode": "1v1"
     }
   },
   "totals_1v1": {
     "Toland Drump": {
-      "hits": 12,
+      "hits": 13,
       "kills": 2,
       "wins": 2,
-      "games": 4
+      "games": 5
     },
     "Khayatholla Ahamenei": {
-      "hits": 12,
+      "hits": 13,
       "kills": 2,
       "wins": 2,
-      "games": 4
+      "games": 5
     }
   }
 }

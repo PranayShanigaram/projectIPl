@@ -6,12 +6,18 @@ const MenuPage = () => {
   return (
     <div className="fullscreen-center bg-gray-800">
       <div className="bg-gray-900 p-10 rounded-xl shadow-xl w-full max-w-md flex flex-col items-center space-y-6">
-        <h1 className="text-3xl font-bold text-white">IPL Bubble Battle 1v1</h1>
+        <h1 className="text-3xl font-bold text-white">IPL Bubble Battle</h1>
         <button
           onClick={() => navigate("/arena")}
           className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition"
         >
-          Start 1v1 Battle
+          🎯 Start 1v1 Battle
+        </button>
+        <button
+          onClick={() => navigate("/cricket")}
+          className="w-full py-3 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg transition"
+        >
+          🏏 Cricket Brawl
         </button>
         <button
           onClick={() => alert("Customization coming soon!")}
