@@ -393,6 +393,313 @@ export const ROLE_LABELS: Record<PlayerRole, string> = {
   'wicket-keeper': '🧤 WK',
 };
 
+/* ═══════════════════════════════════════════════════════
+   PLAYER ABILITY RATINGS  (bat / bowl on 1-99 scale)
+   Every player in every squad is rated explicitly.
+   ═══════════════════════════════════════════════════════ */
+
+const PLAYER_ABILITIES: Record<string, { bat: number; bowl: number }> = {
+  // ═══════════ CSK ═══════════
+  'Ruturaj Gaikwad':    { bat: 85, bowl: 8 },
+  'Sanju Samson':       { bat: 84, bowl: 5 },
+  'MS Dhoni':           { bat: 72, bowl: 5 },
+  'Sarfaraz Khan':      { bat: 78, bowl: 10 },
+  'Ayush Mhatre':       { bat: 58, bowl: 5 },
+  'Urvil Patel':        { bat: 52, bowl: 5 },
+  'Ramakrishna Ghosh':  { bat: 48, bowl: 5 },
+  'Shivam Dube':        { bat: 72, bowl: 40 },
+  'Dewald Brevis':      { bat: 68, bowl: 30 },
+  'Matthew Short':      { bat: 65, bowl: 45 },
+  'Jamie Overton':      { bat: 40, bowl: 72 },
+  'Akeal Hosein':       { bat: 35, bowl: 72 },
+  'Anshul Kamboj':      { bat: 42, bowl: 58 },
+  'Shreyas Gopal':      { bat: 35, bowl: 65 },
+  'Zak Foulkes':        { bat: 20, bowl: 60 },
+  'Aman Khan':          { bat: 45, bowl: 50 },
+  'Khaleel Ahmed':      { bat: 10, bowl: 82 },
+  'Noor Ahmad':         { bat: 8,  bowl: 78 },
+  'Matt Henry':         { bat: 12, bowl: 80 },
+  'Spencer Johnson':    { bat: 10, bowl: 80 },
+  'Gurjapneet Singh':   { bat: 8,  bowl: 62 },
+  'Mukesh Choudhary':   { bat: 8,  bowl: 68 },
+  'Rahul Chahar':       { bat: 10, bowl: 76 },
+  'Prashant Veer':      { bat: 8,  bowl: 55 },
+  'Kartik Sharma':      { bat: 8,  bowl: 52 },
+
+  // ═══════════ DC ═══════════
+  'Axar Patel':         { bat: 68, bowl: 78 },
+  'KL Rahul':           { bat: 87, bowl: 5 },
+  'Abhishek Porel':     { bat: 55, bowl: 5 },
+  'Nitish Rana':        { bat: 75, bowl: 15 },
+  'Karun Nair':         { bat: 78, bowl: 5 },
+  'Prithvi Shaw':       { bat: 76, bowl: 5 },
+  'Sameer Rizvi':       { bat: 55, bowl: 10 },
+  'Madhav Tiwari':      { bat: 48, bowl: 5 },
+  'Sahil Parekh':       { bat: 45, bowl: 5 },
+  'David Miller':       { bat: 82, bowl: 5 },
+  'Pathum Nissanka':    { bat: 78, bowl: 8 },
+  'Tristan Stubbs':     { bat: 72, bowl: 5 },
+  'Ashutosh Sharma':    { bat: 55, bowl: 45 },
+  'Ajay Mandal':        { bat: 42, bowl: 48 },
+  'Auqib Nabi':         { bat: 30, bowl: 58 },
+  'Kyle Jamieson':      { bat: 30, bowl: 78 },
+  'Kuldeep Yadav':      { bat: 15, bowl: 88 },
+  'Mitchell Starc':     { bat: 15, bowl: 92 },
+  'T Natarajan':        { bat: 8,  bowl: 78 },
+  'Mukesh Kumar':       { bat: 8,  bowl: 74 },
+  'Lungi Ngidi':        { bat: 10, bowl: 82 },
+  'Dushmantha Chameera': { bat: 8, bowl: 74 },
+  'Vipraj Nigam':       { bat: 10, bowl: 55 },
+  'Tripurana Vijay':    { bat: 8,  bowl: 50 },
+
+  // ═══════════ GT ═══════════
+  'Shubman Gill':       { bat: 88, bowl: 10 },
+  'Jos Buttler':        { bat: 88, bowl: 5 },
+  'Kumar Kushagra':     { bat: 52, bowl: 5 },
+  'Anuj Rawat':         { bat: 55, bowl: 5 },
+  'Tom Banton':         { bat: 62, bowl: 5 },
+  'Sai Sudarshan':      { bat: 72, bowl: 5 },
+  'Shahrukh Khan':      { bat: 70, bowl: 5 },
+  'Rashid Khan':        { bat: 35, bowl: 90 },
+  'Rahul Tewatia':      { bat: 62, bowl: 55 },
+  'Washington Sundar':  { bat: 55, bowl: 72 },
+  'Glenn Phillips':     { bat: 72, bowl: 45 },
+  'Jason Holder':       { bat: 50, bowl: 72 },
+  'Jayant Yadav':       { bat: 38, bowl: 62 },
+  'Nishant Sindhu':     { bat: 40, bowl: 55 },
+  'Mohammed Siraj':     { bat: 10, bowl: 84 },
+  'Kagiso Rabada':      { bat: 15, bowl: 90 },
+  'Prasidh Krishna':    { bat: 10, bowl: 78 },
+  'Sai Kishore':        { bat: 12, bowl: 68 },
+  'Ishant Sharma':      { bat: 10, bowl: 70 },
+  'Arshad Khan':        { bat: 8,  bowl: 58 },
+  'Gurnoor Singh Brar': { bat: 10, bowl: 55 },
+  'Manav Suthar':       { bat: 10, bowl: 62 },
+  'Luke Wood':          { bat: 10, bowl: 68 },
+  'Ashok Sharma':       { bat: 8,  bowl: 50 },
+  'Kulwant Khejroliya': { bat: 8,  bowl: 52 },
+
+  // ═══════════ KKR ═══════════
+  'Ajinkya Rahane':     { bat: 75, bowl: 5 },
+  'Rinku Singh':        { bat: 83, bowl: 5 },
+  'Manish Pandey':      { bat: 74, bowl: 5 },
+  'Angkrish Raghuvanshi': { bat: 55, bowl: 5 },
+  'Rahul Tripathi':     { bat: 72, bowl: 5 },
+  'Tejasvi Singh':      { bat: 45, bowl: 5 },
+  'Finn Allen':         { bat: 80, bowl: 5 },
+  'Tim Seifert':        { bat: 65, bowl: 5 },
+  'Sunil Narine':       { bat: 55, bowl: 85 },
+  'Cameron Green':      { bat: 72, bowl: 74 },
+  'Rachin Ravindra':    { bat: 68, bowl: 55 },
+  'Ramandeep Singh':    { bat: 52, bowl: 45 },
+  'Anukul Roy':         { bat: 38, bowl: 58 },
+  'Rovman Powell':      { bat: 74, bowl: 25 },
+  'Prashant Solanki':   { bat: 30, bowl: 55 },
+  'Sarthak Ranjan':     { bat: 35, bowl: 48 },
+  'Daksh Kamra':        { bat: 38, bowl: 45 },
+  'Varun Chakravarthy': { bat: 10, bowl: 84 },
+  'Matheesha Pathirana': { bat: 8, bowl: 86 },
+  'Umran Malik':        { bat: 8,  bowl: 78 },
+  'Vaibhav Arora':      { bat: 8,  bowl: 68 },
+  'Blessing Muzarabani': { bat: 10, bowl: 72 },
+  'Navdeep Saini':      { bat: 8,  bowl: 72 },
+  'Kartik Tyagi':       { bat: 8,  bowl: 62 },
+  'Saurabh Dubey':      { bat: 8,  bowl: 55 },
+
+  // ═══════════ LSG ═══════════
+  'Rishabh Pant':       { bat: 86, bowl: 5 },
+  'Nicholas Pooran':    { bat: 84, bowl: 5 },
+  'Josh Inglis':        { bat: 72, bowl: 5 },
+  'Ayush Badoni':       { bat: 68, bowl: 15 },
+  'Himmat Singh':       { bat: 55, bowl: 5 },
+  'Akshat Raghuwanshi': { bat: 48, bowl: 5 },
+  'Naman Tiwari':       { bat: 45, bowl: 5 },
+  'Matthew Breetzke':   { bat: 58, bowl: 5 },
+  'Mitchell Marsh':     { bat: 76, bowl: 72 },
+  'Wanindu Hasaranga':  { bat: 40, bowl: 86 },
+  'Aiden Markram':      { bat: 72, bowl: 45 },
+  'Shahbaz Ahmed':      { bat: 58, bowl: 62 },
+  'Abdul Samad':        { bat: 62, bowl: 30 },
+  'Arshin Kulkarni':    { bat: 45, bowl: 48 },
+  'Mohammed Shami':     { bat: 12, bowl: 88 },
+  'Mayank Yadav':       { bat: 8,  bowl: 80 },
+  'Avesh Khan':         { bat: 10, bowl: 76 },
+  'Anrich Nortje':      { bat: 8,  bowl: 86 },
+  'Mohsin Khan':        { bat: 8,  bowl: 72 },
+  'Manimaran Siddharth': { bat: 10, bowl: 62 },
+  'Akash Singh':        { bat: 8,  bowl: 58 },
+  'Arjun Tendulkar':    { bat: 15, bowl: 55 },
+  'Digvesh Rathi':      { bat: 8,  bowl: 50 },
+  'Prince Yadav':       { bat: 8,  bowl: 48 },
+  'Mukul Choudhary':    { bat: 8,  bowl: 48 },
+
+  // ═══════════ MI ═══════════
+  'Hardik Pandya':      { bat: 78, bowl: 75 },
+  'Rohit Sharma':       { bat: 92, bowl: 8 },
+  'Suryakumar Yadav':   { bat: 90, bowl: 5 },
+  'Tilak Varma':        { bat: 82, bowl: 10 },
+  'Danish Malewar':     { bat: 48, bowl: 5 },
+  'Robin Minz':         { bat: 52, bowl: 5 },
+  'Quinton de Kock':    { bat: 86, bowl: 5 },
+  'Ryan Rickelton':     { bat: 68, bowl: 5 },
+  'Will Jacks':         { bat: 75, bowl: 55 },
+  'Sherfane Rutherford': { bat: 68, bowl: 20 },
+  'Shardul Thakur':     { bat: 45, bowl: 75 },
+  'Mitchell Santner':   { bat: 45, bowl: 72 },
+  'Corbin Bosch':       { bat: 35, bowl: 65 },
+  'Naman Dhir':         { bat: 50, bowl: 45 },
+  'Raj Angad Bawa':     { bat: 42, bowl: 52 },
+  'Mayank Rawat':       { bat: 40, bowl: 42 },
+  'Jasprit Bumrah':     { bat: 10, bowl: 95 },
+  'Trent Boult':        { bat: 10, bowl: 88 },
+  'Deepak Chahar':      { bat: 30, bowl: 80 },
+  'Allah Ghazanfar':    { bat: 8,  bowl: 68 },
+  'Mayank Markande':    { bat: 8,  bowl: 62 },
+  'Ashwani Kumar':      { bat: 8,  bowl: 55 },
+  'Raghu Sharma':       { bat: 8,  bowl: 50 },
+  'Mohammad Izhar':     { bat: 8,  bowl: 48 },
+
+  // ═══════════ PBKS ═══════════
+  'Shreyas Iyer':       { bat: 84, bowl: 10 },
+  'Prabhsimran Singh':  { bat: 62, bowl: 5 },
+  'Vishnu Vinod':       { bat: 55, bowl: 5 },
+  'Shashank Singh':     { bat: 65, bowl: 15 },
+  'Nehal Wadhera':      { bat: 58, bowl: 5 },
+  'Priyansh Arya':      { bat: 55, bowl: 5 },
+  'Harnoor Pannu':      { bat: 48, bowl: 5 },
+  'Mitchell Owen':      { bat: 58, bowl: 5 },
+  'Marcus Stoinis':     { bat: 75, bowl: 70 },
+  'Marco Jansen':       { bat: 35, bowl: 82 },
+  'Azmatullah Omarzai': { bat: 55, bowl: 70 },
+  'Harpreet Brar':      { bat: 40, bowl: 68 },
+  'Musheer Khan':       { bat: 55, bowl: 48 },
+  'Suryansh Shedge':    { bat: 48, bowl: 42 },
+  'Ben Dwarshuis':      { bat: 25, bowl: 68 },
+  'Cooper Connolly':    { bat: 52, bowl: 50 },
+  'Pyla Avinash':       { bat: 38, bowl: 42 },
+  'Vishal Nishad':      { bat: 35, bowl: 45 },
+  'Arshdeep Singh':     { bat: 10, bowl: 85 },
+  'Yuzvendra Chahal':   { bat: 10, bowl: 86 },
+  'Lockie Ferguson':    { bat: 10, bowl: 85 },
+  'Xavier Bartlett':    { bat: 12, bowl: 74 },
+  'Vijaykumar Vyshak':  { bat: 8,  bowl: 68 },
+  'Yash Thakur':        { bat: 10, bowl: 62 },
+  'Kuldeep Sen':        { bat: 8,  bowl: 60 },
+
+  // ═══════════ RR ═══════════
+  'Riyan Parag':        { bat: 72, bowl: 35 },
+  'Yashasvi Jaiswal':   { bat: 88, bowl: 10 },
+  'Dhruv Jurel':        { bat: 65, bowl: 5 },
+  'Ravi Singh':         { bat: 48, bowl: 5 },
+  'Vaibhav Sooryavanshi': { bat: 55, bowl: 5 },
+  'Shubham Dubey':      { bat: 52, bowl: 5 },
+  'Aman Rao':           { bat: 45, bowl: 5 },
+  'Shimron Hetmyer':    { bat: 80, bowl: 5 },
+  'Donovan Ferreira':   { bat: 58, bowl: 15 },
+  'Ravindra Jadeja':    { bat: 72, bowl: 82 },
+  'Dasun Shanaka':      { bat: 58, bowl: 65 },
+  'Lhuan-dre Pretorius': { bat: 52, bowl: 62 },
+  'Yudhvir Singh':      { bat: 42, bowl: 48 },
+  'Yash Raj Punja':     { bat: 38, bowl: 45 },
+  'Jofra Archer':       { bat: 15, bowl: 90 },
+  'Tushar Deshpande':   { bat: 8,  bowl: 74 },
+  'Sandeep Sharma':     { bat: 10, bowl: 72 },
+  'Nandre Burger':      { bat: 8,  bowl: 70 },
+  'Kwena Maphaka':      { bat: 8,  bowl: 68 },
+  'Adam Milne':         { bat: 8,  bowl: 72 },
+  'Ravi Bishnoi':       { bat: 10, bowl: 82 },
+  'Sushant Mishra':     { bat: 8,  bowl: 55 },
+  'Vignesh Puthur':     { bat: 8,  bowl: 50 },
+  'Brijesh Sharma':     { bat: 8,  bowl: 48 },
+
+  // ═══════════ RCB ═══════════
+  'Rajat Patidar':      { bat: 82, bowl: 5 },
+  'Virat Kohli':        { bat: 95, bowl: 10 },
+  'Devdutt Padikkal':   { bat: 80, bowl: 5 },
+  'Abhinandan Singh':   { bat: 48, bowl: 5 },
+  'Phil Salt':          { bat: 85, bowl: 5 },
+  'Jitesh Sharma':      { bat: 62, bowl: 5 },
+  'Jordan Cox':         { bat: 58, bowl: 5 },
+  'Krunal Pandya':      { bat: 65, bowl: 72 },
+  'Venkatesh Iyer':     { bat: 72, bowl: 60 },
+  'Jacob Bethell':      { bat: 62, bowl: 42 },
+  'Tim David':          { bat: 75, bowl: 15 },
+  'Romario Shepherd':   { bat: 42, bowl: 68 },
+  'Swapnil Singh':      { bat: 35, bowl: 58 },
+  'Satvik Deswal':      { bat: 38, bowl: 45 },
+  'Mangesh Yadav':      { bat: 30, bowl: 52 },
+  'Vihaan Malhotra':    { bat: 35, bowl: 42 },
+  'Kanishk Chouhan':    { bat: 32, bowl: 48 },
+  'Vicky Ostwal':       { bat: 15, bowl: 62 },
+  'Josh Hazlewood':     { bat: 12, bowl: 90 },
+  'Bhuvneshwar Kumar':  { bat: 20, bowl: 84 },
+  'Nuwan Thushara':     { bat: 8,  bowl: 76 },
+  'Jacob Duffy':        { bat: 10, bowl: 68 },
+  'Rasikh Salam':       { bat: 8,  bowl: 65 },
+  'Suyash Sharma':      { bat: 8,  bowl: 58 },
+
+  // ═══════════ SRH ═══════════
+  'Pat Cummins':        { bat: 30, bowl: 90 },
+  'Heinrich Klaasen':   { bat: 86, bowl: 5 },
+  'Ishan Kishan':       { bat: 80, bowl: 5 },
+  'Salil Arora':        { bat: 45, bowl: 5 },
+  'Travis Head':        { bat: 88, bowl: 15 },
+  'Smaran Ravichandran': { bat: 48, bowl: 5 },
+  'Abhishek Sharma':    { bat: 72, bowl: 40 },
+  'Nitish Kumar Reddy': { bat: 70, bowl: 55 },
+  'Liam Livingstone':   { bat: 78, bowl: 60 },
+  'Kamindu Mendis':     { bat: 65, bowl: 58 },
+  'Harshal Patel':      { bat: 30, bowl: 80 },
+  'Aniket Verma':       { bat: 42, bowl: 42 },
+  'Krains Fuletra':     { bat: 38, bowl: 40 },
+  'Brydon Carse':       { bat: 20, bowl: 80 },
+  'Eshan Malinga':      { bat: 8,  bowl: 62 },
+  'David Payne':        { bat: 10, bowl: 68 },
+  'Jaydev Unadkat':     { bat: 15, bowl: 74 },
+  'Shivam Mavi':        { bat: 10, bowl: 68 },
+  'Zeeshan Ansari':     { bat: 12, bowl: 58 },
+  'Harsh Dubey':        { bat: 8,  bowl: 55 },
+  'Shivang Kumar':      { bat: 8,  bowl: 50 },
+  'Sakib Hussain':      { bat: 8,  bowl: 48 },
+  'Onkar Tarmale':      { bat: 8,  bowl: 45 },
+  'Praful Hinge':       { bat: 8,  bowl: 42 },
+  'Amit Kumar':         { bat: 8,  bowl: 42 },
+};
+
+/** Deterministic hash from player name for stable variance */
+function nameHash(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) {
+    h = ((h << 5) - h + name.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+/** Get batting & bowling ability for any player.
+ *  Uses explicit ratings; falls back to role-based defaults for unknown players. */
+export function getPlayerAbilities(player: Player): { bat: number; bowl: number } {
+  const known = PLAYER_ABILITIES[player.name];
+  if (known) return known;
+
+  // Fallback for any player not in the map (shouldn't happen now)
+  const v = (nameHash(player.name) % 15) - 7;
+
+  switch (player.role) {
+    case 'batsman':
+      return { bat: clamp(60 + v, 45, 75), bowl: clamp(15 + (v >> 1), 5, 25) };
+    case 'bowler':
+      return { bat: clamp(20 + (v >> 1), 8, 30), bowl: clamp(60 + v, 45, 75) };
+    case 'all-rounder':
+      return { bat: clamp(50 + v, 38, 65), bowl: clamp(50 + v, 38, 65) };
+    case 'wicket-keeper':
+      return { bat: clamp(58 + v, 45, 72), bowl: clamp(10 + (v >> 2), 5, 18) };
+  }
+}
+
 /** Role badge colors */
 export const ROLE_COLORS: Record<PlayerRole, string> = {
   'batsman': '#42a5f5',

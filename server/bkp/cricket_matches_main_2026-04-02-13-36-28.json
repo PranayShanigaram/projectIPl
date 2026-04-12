@@ -1,0 +1,1739 @@
+[
+  {
+    "id": "RCB_vs_SRH_1774794404239",
+    "date": "2026-03-29T14:26:44.239Z",
+    "mode": "main",
+    "winner": "RCB",
+    "winMargin": "by 9 wickets",
+    "potm": "Rajat Patidar",
+    "potmTeam": "RCB",
+    "teams": [
+      {
+        "shortName": "RCB",
+        "name": "Royal Challengers Bengaluru",
+        "score": 201,
+        "wickets": 1,
+        "batting": [
+          {
+            "name": "Phil Salt",
+            "role": "wicket-keeper",
+            "runs": 62,
+            "balls": 31,
+            "fours": 4,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Virat Kohli",
+            "role": "batsman",
+            "runs": 3,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Rajat Patidar",
+            "role": "batsman",
+            "runs": 134,
+            "balls": 51,
+            "fours": 15,
+            "sixes": 2,
+            "status": "batting"
+          },
+          {
+            "name": "Jitesh Sharma",
+            "role": "wicket-keeper",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Devdutt Padikkal",
+            "role": "batsman",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Romario Shepherd",
+            "role": "all-rounder",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Krunal Pandya",
+            "role": "all-rounder",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Bhuvneshwar Kumar",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Abhinandan Singh",
+            "role": "batsman",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Jacob Duffy",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Devdutt Padikkal",
+            "role": "batsman",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Bhuvneshwar Kumar",
+            "role": "bowler",
+            "overs": "4.0",
+            "maidens": 0,
+            "runs": 49,
+            "wickets": 3
+          },
+          {
+            "name": "Krunal Pandya",
+            "role": "all-rounder",
+            "overs": "4.0",
+            "maidens": 0,
+            "runs": 60,
+            "wickets": 1
+          },
+          {
+            "name": "Romario Shepherd",
+            "role": "all-rounder",
+            "overs": "4.0",
+            "maidens": 0,
+            "runs": 43,
+            "wickets": 3
+          },
+          {
+            "name": "Jacob Duffy",
+            "role": "bowler",
+            "overs": "4.1",
+            "maidens": 0,
+            "runs": 48,
+            "wickets": 3
+          }
+        ]
+      },
+      {
+        "shortName": "SRH",
+        "name": "Sunrisers Hyderabad",
+        "score": 200,
+        "wickets": 10,
+        "batting": [
+          {
+            "name": "Travis Head",
+            "role": "batsman",
+            "runs": 28,
+            "balls": 12,
+            "fours": 1,
+            "sixes": 1,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Abhishek Sharma",
+            "role": "all-rounder",
+            "runs": 33,
+            "balls": 15,
+            "fours": 1,
+            "sixes": 1,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Ishan Kishan",
+            "role": "wicket-keeper",
+            "runs": 0,
+            "balls": 1,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Nitish Kumar Reddy",
+            "role": "all-rounder",
+            "runs": 27,
+            "balls": 14,
+            "fours": 3,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Heinrich Klaasen",
+            "role": "wicket-keeper",
+            "runs": 0,
+            "balls": 1,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Salil Arora",
+            "role": "wicket-keeper",
+            "runs": 21,
+            "balls": 12,
+            "fours": 3,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Aniket Verma",
+            "role": "all-rounder",
+            "runs": 51,
+            "balls": 22,
+            "fours": 7,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Harsh Dubey",
+            "role": "bowler",
+            "runs": 30,
+            "balls": 15,
+            "fours": 2,
+            "sixes": 1,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Harshal Patel",
+            "role": "all-rounder",
+            "runs": 2,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "David Payne",
+            "role": "bowler",
+            "runs": 1,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Eshan Malinga",
+            "role": "bowler",
+            "runs": 3,
+            "balls": 1,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting",
+            "outType": ""
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Harshal Patel",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 23,
+            "wickets": 1
+          },
+          {
+            "name": "David Payne",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 31,
+            "wickets": 0
+          },
+          {
+            "name": "Eshan Malinga",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 26,
+            "wickets": 0
+          },
+          {
+            "name": "Nitish Kumar Reddy",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 37,
+            "wickets": 0
+          },
+          {
+            "name": "Harsh Dubey",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 33,
+            "wickets": 0
+          },
+          {
+            "name": "Aniket Verma",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 25,
+            "wickets": 0
+          },
+          {
+            "name": "Abhishek Sharma",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 26,
+            "wickets": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "MI_vs_KKR_1774794975480",
+    "date": "2026-03-29T14:36:15.480Z",
+    "mode": "main",
+    "winner": "MI",
+    "winMargin": "by 1 wicket",
+    "potm": "Anukul Roy",
+    "potmTeam": "KKR",
+    "teams": [
+      {
+        "shortName": "MI",
+        "name": "Mumbai Indians",
+        "score": 202,
+        "wickets": 9,
+        "batting": [
+          {
+            "name": "Rohit Sharma",
+            "role": "batsman",
+            "runs": 38,
+            "balls": 13,
+            "fours": 1,
+            "sixes": 3,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Ryan Rickelton",
+            "role": "wicket-keeper",
+            "runs": 54,
+            "balls": 19,
+            "fours": 5,
+            "sixes": 3,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Shardul Thakur",
+            "role": "all-rounder",
+            "runs": 21,
+            "balls": 9,
+            "fours": 1,
+            "sixes": 2,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Tilak Varma",
+            "role": "batsman",
+            "runs": 6,
+            "balls": 5,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Hardik Pandya",
+            "role": "all-rounder",
+            "runs": 4,
+            "balls": 4,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Suryakumar Yadav",
+            "role": "batsman",
+            "runs": 6,
+            "balls": 4,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Naman Dhir",
+            "role": "all-rounder",
+            "runs": 19,
+            "balls": 7,
+            "fours": 3,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Mayank Markande",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 1,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Allah Ghazanfar",
+            "role": "bowler",
+            "runs": 30,
+            "balls": 15,
+            "fours": 2,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Trent Boult",
+            "role": "bowler",
+            "runs": 8,
+            "balls": 4,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Jasprit Bumrah",
+            "role": "bowler",
+            "runs": 14,
+            "balls": 6,
+            "fours": 2,
+            "sixes": 0,
+            "status": "batting"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Jasprit Bumrah",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 37,
+            "wickets": 0
+          },
+          {
+            "name": "Trent Boult",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 32,
+            "wickets": 1
+          },
+          {
+            "name": "Shardul Thakur",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 30,
+            "wickets": 1
+          },
+          {
+            "name": "Hardik Pandya",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 29,
+            "wickets": 2
+          },
+          {
+            "name": "Allah Ghazanfar",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 21,
+            "wickets": 2
+          },
+          {
+            "name": "Mayank Markande",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 21,
+            "wickets": 2
+          },
+          {
+            "name": "Naman Dhir",
+            "role": "all-rounder",
+            "overs": "1.4",
+            "maidens": 0,
+            "runs": 31,
+            "wickets": 2
+          }
+        ]
+      },
+      {
+        "shortName": "KKR",
+        "name": "Kolkata Knight Riders",
+        "score": 201,
+        "wickets": 10,
+        "batting": [
+          {
+            "name": "Finn Allen",
+            "role": "wicket-keeper",
+            "runs": 54,
+            "balls": 19,
+            "fours": 7,
+            "sixes": 1,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Ajinkya Rahane",
+            "role": "batsman",
+            "runs": 38,
+            "balls": 14,
+            "fours": 3,
+            "sixes": 2,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Cameron Green",
+            "role": "all-rounder",
+            "runs": 11,
+            "balls": 5,
+            "fours": 2,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Angkrish Raghuvanshi",
+            "role": "batsman",
+            "runs": 7,
+            "balls": 4,
+            "fours": 1,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Rinku Singh",
+            "role": "batsman",
+            "runs": 19,
+            "balls": 9,
+            "fours": 2,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Matheesha Pathirana",
+            "role": "bowler",
+            "runs": 17,
+            "balls": 7,
+            "fours": 2,
+            "sixes": 1,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Anukul Roy",
+            "role": "all-rounder",
+            "runs": 6,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 1,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Sunil Narine",
+            "role": "all-rounder",
+            "runs": 20,
+            "balls": 9,
+            "fours": 3,
+            "sixes": 0,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Varun Chakravarthy",
+            "role": "bowler",
+            "runs": 13,
+            "balls": 6,
+            "fours": 0,
+            "sixes": 1,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Vaibhav Arora",
+            "role": "bowler",
+            "runs": 2,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Blessing Muzarabani",
+            "role": "bowler",
+            "runs": 13,
+            "balls": 5,
+            "fours": 0,
+            "sixes": 1,
+            "status": "batting"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Matheesha Pathirana",
+            "role": "bowler",
+            "overs": "0.0",
+            "maidens": 0,
+            "runs": 0,
+            "wickets": 0
+          },
+          {
+            "name": "Sunil Narine",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 41,
+            "wickets": 0
+          },
+          {
+            "name": "Varun Chakravarthy",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 38,
+            "wickets": 1
+          },
+          {
+            "name": "Cameron Green",
+            "role": "all-rounder",
+            "overs": "3.3",
+            "maidens": 0,
+            "runs": 43,
+            "wickets": 0
+          },
+          {
+            "name": "Blessing Muzarabani",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 24,
+            "wickets": 2
+          },
+          {
+            "name": "Vaibhav Arora",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 21,
+            "wickets": 2
+          },
+          {
+            "name": "Anukul Roy",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 20,
+            "wickets": 3
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "RR_vs_CSK_1774895476026",
+    "date": "2026-03-30T18:31:16.026Z",
+    "mode": "main",
+    "winner": "RR",
+    "winMargin": "by 7 wickets",
+    "potm": "Sandeep Sharma",
+    "potmTeam": "RR",
+    "teams": [
+      {
+        "shortName": "RR",
+        "name": "Rajasthan Royals",
+        "score": 130,
+        "wickets": 3,
+        "batting": [
+          {
+            "name": "Yashasvi Jaiswal",
+            "role": "batsman",
+            "runs": 59,
+            "balls": 26,
+            "fours": 8,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Vaibhav Sooryavanshi",
+            "role": "batsman",
+            "runs": 46,
+            "balls": 21,
+            "fours": 5,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Dhruv Jurel",
+            "role": "wicket-keeper",
+            "runs": 1,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Riyan Parag",
+            "role": "all-rounder",
+            "runs": 17,
+            "balls": 9,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Shimron Hetmyer",
+            "role": "batsman",
+            "runs": 6,
+            "balls": 3,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Ravindra Jadeja",
+            "role": "all-rounder",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Jofra Archer",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Ravi Bishnoi",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Sandeep Sharma",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Nandre Burger",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Brijesh Sharma",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Jofra Archer",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 12,
+            "wickets": 3
+          },
+          {
+            "name": "Ravindra Jadeja",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 20,
+            "wickets": 0
+          },
+          {
+            "name": "Ravi Bishnoi",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 22,
+            "wickets": 1
+          },
+          {
+            "name": "Sandeep Sharma",
+            "role": "bowler",
+            "overs": "2.3",
+            "maidens": 0,
+            "runs": 14,
+            "wickets": 3
+          },
+          {
+            "name": "Nandre Burger",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 16,
+            "wickets": 3
+          },
+          {
+            "name": "Brijesh Sharma",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 24,
+            "wickets": 0
+          },
+          {
+            "name": "Riyan Parag",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 21,
+            "wickets": 0
+          }
+        ]
+      },
+      {
+        "shortName": "CSK",
+        "name": "Chennai Super Kings",
+        "score": 129,
+        "wickets": 10,
+        "batting": [
+          {
+            "name": "Sanju Samson",
+            "role": "wicket-keeper",
+            "runs": 2,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Ruturaj Gaikwad",
+            "role": "batsman",
+            "runs": 5,
+            "balls": 5,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Ayush Mhatre",
+            "role": "batsman",
+            "runs": 47,
+            "balls": 33,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Matthew Short",
+            "role": "all-rounder",
+            "runs": 7,
+            "balls": 4,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Shivam Dube",
+            "role": "all-rounder",
+            "runs": 3,
+            "balls": 3,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Jamie Overton",
+            "role": "all-rounder",
+            "runs": 34,
+            "balls": 20,
+            "fours": 2,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Sarfaraz Khan",
+            "role": "batsman",
+            "runs": 0,
+            "balls": 1,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Khaleel Ahmed",
+            "role": "bowler",
+            "runs": 19,
+            "balls": 11,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Matt Henry",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 1,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Kartik Sharma",
+            "role": "bowler",
+            "runs": 11,
+            "balls": 5,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Noor Ahmad",
+            "role": "bowler",
+            "runs": 1,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Khaleel Ahmed",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 32,
+            "wickets": 0
+          },
+          {
+            "name": "Matt Henry",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 38,
+            "wickets": 0
+          },
+          {
+            "name": "Noor Ahmad",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 21,
+            "wickets": 0
+          },
+          {
+            "name": "Jamie Overton",
+            "role": "all-rounder",
+            "overs": "1.1",
+            "maidens": 0,
+            "runs": 12,
+            "wickets": 1
+          },
+          {
+            "name": "Kartik Sharma",
+            "role": "bowler",
+            "overs": "1.0",
+            "maidens": 0,
+            "runs": 10,
+            "wickets": 1
+          },
+          {
+            "name": "Matthew Short",
+            "role": "all-rounder",
+            "overs": "1.0",
+            "maidens": 0,
+            "runs": 9,
+            "wickets": 0
+          },
+          {
+            "name": "Shivam Dube",
+            "role": "all-rounder",
+            "overs": "1.0",
+            "maidens": 0,
+            "runs": 8,
+            "wickets": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "GT_vs_PBKS_1774966183216",
+    "date": "2026-03-31T14:09:43.216Z",
+    "mode": "main",
+    "winner": "GT",
+    "winMargin": "by 9 runs",
+    "potm": "Washington Sundar",
+    "potmTeam": "GT",
+    "teams": [
+      {
+        "shortName": "GT",
+        "name": "Gujarat Titans",
+        "score": 221,
+        "wickets": 6,
+        "batting": [
+          {
+            "name": "Sai Sudarshan",
+            "role": "batsman",
+            "runs": 34,
+            "balls": 16,
+            "fours": 2,
+            "sixes": 1,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Shubman Gill",
+            "role": "batsman",
+            "runs": 31,
+            "balls": 17,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Jos Buttler",
+            "role": "wicket-keeper",
+            "runs": 10,
+            "balls": 7,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Washington Sundar",
+            "role": "all-rounder",
+            "runs": 62,
+            "balls": 33,
+            "fours": 4,
+            "sixes": 0,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Glenn Phillips",
+            "role": "all-rounder",
+            "runs": 60,
+            "balls": 32,
+            "fours": 3,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Shahrukh Khan",
+            "role": "batsman",
+            "runs": 12,
+            "balls": 8,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Rahul Tewatia",
+            "role": "all-rounder",
+            "runs": 5,
+            "balls": 5,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Rashid Khan",
+            "role": "all-rounder",
+            "runs": 5,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Kagiso Rabada",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Ashok Sharma",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Mohammed Siraj",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Rashid Khan",
+            "role": "all-rounder",
+            "overs": "4.0",
+            "maidens": 0,
+            "runs": 43,
+            "wickets": 2
+          },
+          {
+            "name": "Kagiso Rabada",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 24,
+            "wickets": 3
+          },
+          {
+            "name": "Mohammed Siraj",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 30,
+            "wickets": 0
+          },
+          {
+            "name": "Washington Sundar",
+            "role": "all-rounder",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 29,
+            "wickets": 1
+          },
+          {
+            "name": "Rahul Tewatia",
+            "role": "all-rounder",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 42,
+            "wickets": 1
+          },
+          {
+            "name": "Ashok Sharma",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 22,
+            "wickets": 0
+          },
+          {
+            "name": "Glenn Phillips",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 22,
+            "wickets": 0
+          }
+        ]
+      },
+      {
+        "shortName": "PBKS",
+        "name": "Punjab Kings",
+        "score": 212,
+        "wickets": 7,
+        "batting": [
+          {
+            "name": "Prabhsimran Singh",
+            "role": "wicket-keeper",
+            "runs": 26,
+            "balls": 16,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Shreyas Iyer",
+            "role": "batsman",
+            "runs": 15,
+            "balls": 9,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Cooper Connolly",
+            "role": "all-rounder",
+            "runs": 81,
+            "balls": 42,
+            "fours": 3,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Nehal Wadhera",
+            "role": "batsman",
+            "runs": 19,
+            "balls": 12,
+            "fours": 1,
+            "sixes": 0,
+            "status": "out",
+            "outType": "hit wicket"
+          },
+          {
+            "name": "Priyansh Arya",
+            "role": "batsman",
+            "runs": 39,
+            "balls": 20,
+            "fours": 4,
+            "sixes": 0,
+            "status": "out",
+            "outType": "run out"
+          },
+          {
+            "name": "Marcus Stoinis",
+            "role": "all-rounder",
+            "runs": 18,
+            "balls": 12,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Marco Jansen",
+            "role": "all-rounder",
+            "runs": 0,
+            "balls": 1,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Xavier Bartlett",
+            "role": "bowler",
+            "runs": 11,
+            "balls": 8,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Shashank Singh",
+            "role": "batsman",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Arshdeep Singh",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Yuzvendra Chahal",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Yuzvendra Chahal",
+            "role": "bowler",
+            "overs": "4.0",
+            "maidens": 0,
+            "runs": 47,
+            "wickets": 1
+          },
+          {
+            "name": "Arshdeep Singh",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 27,
+            "wickets": 2
+          },
+          {
+            "name": "Marco Jansen",
+            "role": "all-rounder",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 35,
+            "wickets": 1
+          },
+          {
+            "name": "Xavier Bartlett",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 27,
+            "wickets": 2
+          },
+          {
+            "name": "Marcus Stoinis",
+            "role": "all-rounder",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 38,
+            "wickets": 0
+          },
+          {
+            "name": "Cooper Connolly",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 21,
+            "wickets": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DC_vs_LSG_1775060484392",
+    "date": "2026-04-01T16:21:24.392Z",
+    "mode": "main",
+    "winner": "LSG",
+    "winMargin": "by 4 runs",
+    "potm": "Mukul Choudhary",
+    "potmTeam": "LSG",
+    "teams": [
+      {
+        "shortName": "DC",
+        "name": "Delhi Capitals",
+        "score": 122,
+        "wickets": 7,
+        "batting": [
+          {
+            "name": "KL Rahul",
+            "role": "wicket-keeper",
+            "runs": 14,
+            "balls": 15,
+            "fours": 3,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Pathum Nissanka",
+            "role": "batsman",
+            "runs": 4,
+            "balls": 5,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Nitish Rana",
+            "role": "batsman",
+            "runs": 11,
+            "balls": 13,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Axar Patel",
+            "role": "all-rounder",
+            "runs": 8,
+            "balls": 13,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Tristan Stubbs",
+            "role": "batsman",
+            "runs": 21,
+            "balls": 22,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "David Miller",
+            "role": "batsman",
+            "runs": 11,
+            "balls": 15,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Vipraj Nigam",
+            "role": "bowler",
+            "runs": 25,
+            "balls": 22,
+            "fours": 3,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Lungi Ngidi",
+            "role": "bowler",
+            "runs": 24,
+            "balls": 15,
+            "fours": 2,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Karun Nair",
+            "role": "batsman",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "batting",
+            "outType": ""
+          },
+          {
+            "name": "Kuldeep Yadav",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Mukesh Kumar",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Kuldeep Yadav",
+            "role": "bowler",
+            "overs": "4.0",
+            "maidens": 0,
+            "runs": 19,
+            "wickets": 2
+          },
+          {
+            "name": "Lungi Ngidi",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 25,
+            "wickets": 0
+          },
+          {
+            "name": "Axar Patel",
+            "role": "all-rounder",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 23,
+            "wickets": 1
+          },
+          {
+            "name": "Mukesh Kumar",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 19,
+            "wickets": 1
+          },
+          {
+            "name": "Vipraj Nigam",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 12,
+            "wickets": 2
+          }
+        ]
+      },
+      {
+        "shortName": "LSG",
+        "name": "Lucknow Super Giants",
+        "score": 126,
+        "wickets": 6,
+        "batting": [
+          {
+            "name": "Rishabh Pant",
+            "role": "wicket-keeper",
+            "runs": 32,
+            "balls": 22,
+            "fours": 1,
+            "sixes": 1,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Mitchell Marsh",
+            "role": "all-rounder",
+            "runs": 17,
+            "balls": 14,
+            "fours": 1,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Aiden Markram",
+            "role": "all-rounder",
+            "runs": 5,
+            "balls": 4,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "caught"
+          },
+          {
+            "name": "Ayush Badoni",
+            "role": "batsman",
+            "runs": 2,
+            "balls": 3,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Nicholas Pooran",
+            "role": "wicket-keeper",
+            "runs": 10,
+            "balls": 6,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "bowled"
+          },
+          {
+            "name": "Abdul Samad",
+            "role": "all-rounder",
+            "runs": 0,
+            "balls": 2,
+            "fours": 0,
+            "sixes": 0,
+            "status": "out",
+            "outType": "lbw"
+          },
+          {
+            "name": "Mukul Choudhary",
+            "role": "bowler",
+            "runs": 31,
+            "balls": 33,
+            "fours": 0,
+            "sixes": 1,
+            "status": "batting"
+          },
+          {
+            "name": "Mohsin Khan",
+            "role": "bowler",
+            "runs": 27,
+            "balls": 36,
+            "fours": 1,
+            "sixes": 0,
+            "status": "batting"
+          },
+          {
+            "name": "Mohammed Shami",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Anrich Nortje",
+            "role": "bowler",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb"
+          },
+          {
+            "name": "Shahbaz Ahmed",
+            "role": "all-rounder",
+            "runs": 0,
+            "balls": 0,
+            "fours": 0,
+            "sixes": 0,
+            "status": "dnb",
+            "outType": ""
+          }
+        ],
+        "bowling": [
+          {
+            "name": "Mohammed Shami",
+            "role": "bowler",
+            "overs": "4.0",
+            "maidens": 0,
+            "runs": 28,
+            "wickets": 1
+          },
+          {
+            "name": "Anrich Nortje",
+            "role": "bowler",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 11,
+            "wickets": 1
+          },
+          {
+            "name": "Mitchell Marsh",
+            "role": "all-rounder",
+            "overs": "3.0",
+            "maidens": 0,
+            "runs": 26,
+            "wickets": 1
+          },
+          {
+            "name": "Mohsin Khan",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 11,
+            "wickets": 0
+          },
+          {
+            "name": "Shahbaz Ahmed",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 11,
+            "wickets": 2
+          },
+          {
+            "name": "Mukul Choudhary",
+            "role": "bowler",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 6,
+            "wickets": 2
+          },
+          {
+            "name": "Aiden Markram",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 14,
+            "wickets": 0
+          },
+          {
+            "name": "Abdul Samad",
+            "role": "all-rounder",
+            "overs": "2.0",
+            "maidens": 0,
+            "runs": 15,
+            "wickets": 0
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -176,6 +176,18 @@ type BubblePower = {
   lastShot: number;
 };
 
+type SpecialBall = {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  type: 'noBall' | 'wideBall' | 'hitWicket';
+  spawnedAt: number;
+  expiresAt: number;
+  touched: boolean;
+  affectedBubble?: number;
+};
+
 /* ═══════════════════════════════════════════════════════
    Constants (BubbleBash values)
    ═══════════════════════════════════════════════════════ */
@@ -228,6 +240,7 @@ const ArenaPage: React.FC = () => {
   const [spikePositions, setSpikePositions] = useState<Spike[]>([]);
   const [bubbles, setBubbles] = useState<BubbleData[]>([]);
   const [projectilesUI, setProjectilesUI] = useState<Projectile[]>([]);
+  const [specialBallsUI, setSpecialBallsUI] = useState<SpecialBall[]>([]);
   const [showSettings, setShowSettings] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     speed: true, spikes: false, blades: false, damage: false,
@@ -256,6 +269,8 @@ const ArenaPage: React.FC = () => {
 
   // Game logic refs
   const projectilesRef = useRef<Projectile[]>([]);
+  const specialBallsRef = useRef<SpecialBall[]>([]);
+  const hitWicketUsedRef = useRef<Set<number>>(new Set());
   const bubblePowersRef = useRef<Map<number, BubblePower>>(new Map());
   const bladeRotationRef = useRef<number>(0);
   const bladeAssignmentsRef = useRef<Set<number>>(new Set());
@@ -656,6 +671,64 @@ const ArenaPage: React.FC = () => {
         }
       }
 
+      /* ─── Special Balls (No Ball, Wide Ball, Hit Wicket) ─── */
+      specialBallsRef.current = specialBallsRef.current.filter(ball => {
+        if (ball.touched || nowMs > ball.expiresAt) return false;
+        for (let i = 0; i < n; i++) {
+          if (h[i] <= 0) continue;
+          if (dist(ball.x, ball.y, x[i], y[i]) < ball.radius + r[i]) {
+            ball.touched = true;
+            ball.affectedBubble = ids[i];
+            if (ball.type === 'noBall') {
+              h[i] = Math.max(h[i] - 0, 0); // No score, but interaction happens
+            } else if (ball.type === 'wideBall') {
+              h[i] = Math.min(h[i] + 1, STARTING_HEALTH); // Extra delivery, +1 score
+            } else if (ball.type === 'hitWicket') {
+              h[i] = 0; // Out immediately
+            }
+            return false;
+          }
+        }
+        return true;
+      });
+
+      // Randomly spawn special balls (every 60-100 game ticks, ~2-3 seconds)
+      if (Math.random() < 0.01 && n > 0) {
+        const randBall = Math.random();
+        const ballType = randBall < 0.6 ? 'noBall' : randBall < 0.85 ? 'wideBall' : 'hitWicket';
+        const targetIdx = Math.floor(Math.random() * n);
+        const life = ballType === 'hitWicket' ? 2000 : 2500 + Math.random() * 500;
+
+        let spawnX: number, spawnY: number;
+        if (ballType === 'hitWicket') {
+          // Spawn at one of the 4 corners of the arena
+          const cornerPadding = 30;
+          const corners = [
+            { x: cornerPadding, y: cornerPadding },                // top-left
+            { x: CW - cornerPadding, y: cornerPadding },           // top-right
+            { x: cornerPadding, y: CH - cornerPadding },            // bottom-left
+            { x: CW - cornerPadding, y: CH - cornerPadding },       // bottom-right
+          ];
+          const corner = corners[Math.floor(Math.random() * 4)];
+          spawnX = corner.x;
+          spawnY = corner.y;
+        } else {
+          spawnX = x[targetIdx] + (Math.random() - 0.5) * 150;
+          spawnY = y[targetIdx] + (Math.random() - 0.5) * 150;
+        }
+
+        specialBallsRef.current.push({
+          id: nextProjectileId++,
+          x: spawnX,
+          y: spawnY,
+          radius: 15,
+          type: ballType as 'noBall' | 'wideBall' | 'hitWicket',
+          spawnedAt: nowMs,
+          expiresAt: nowMs + life,
+          touched: false,
+        });
+      }
+
       /* ─── Death & winner ─── */
       let alive = n;
       for (let i = alive - 1; i >= 0; i--) {
@@ -691,11 +764,12 @@ const ArenaPage: React.FC = () => {
       }
       setBubbles(snap);
       setProjectilesUI([...projectilesRef.current]);
+      setSpecialBallsUI([...specialBallsRef.current]);
 
       /* ═══════ CANVAS RENDERING ═══════ */
       ctx.fillStyle = arenaInsideColor;
       ctx.fillRect(0, 0, CW, CH);
-      ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255,255,255,0.6)"; ctx.lineWidth = 3;
       ctx.strokeRect(WALL_PADDING, WALL_PADDING, CW - 2 * WALL_PADDING, CH - 2 * WALL_PADDING);
 
       /* ── Blades (canvas, BubbleBash metallic) ── */
@@ -733,6 +807,53 @@ const ArenaPage: React.FC = () => {
         }
       }
 
+      /* ── Special Balls (No Ball, Wide Ball, Hit Wicket) ── */
+      for (const ball of specialBallsRef.current) {
+        if (ball.touched) continue;
+        const elapsed = nowMs - ball.spawnedAt;
+        const alpha = Math.max(0.3, 1 - (elapsed / (ball.expiresAt - ball.spawnedAt)));
+        if (ball.type === 'noBall') {
+          ctx.fillStyle = `rgba(255, 100, 100, ${alpha * 0.8})`;
+          ctx.beginPath();
+          ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 50, 50, ${alpha})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("NO", ball.x, ball.y);
+        } else if (ball.type === 'wideBall') {
+          ctx.fillStyle = `rgba(100, 200, 255, ${alpha * 0.8})`;
+          ctx.beginPath();
+          ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(50, 150, 255, ${alpha})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("W", ball.x, ball.y);
+        } else if (ball.type === 'hitWicket') {
+          ctx.fillStyle = `rgba(255, 200, 50, ${alpha * 0.8})`;
+          ctx.beginPath();
+          ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 150, 0, ${alpha})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("W", ball.x, ball.y);
+        }
+      }
+
       if (isRunning && countRef.current > 1) animId = requestAnimationFrame(gameLoop);
     };
 
@@ -745,7 +866,7 @@ const ArenaPage: React.FC = () => {
   const resetGame = () => {
     setIsRunning(false); setWinner(null); countRef.current = 0;
     preAssignedAppliedRef.current = false; bubblePowersRef.current.clear();
-    projectilesRef.current = []; damageCooldownRef.current = {};
+    projectilesRef.current = []; specialBallsRef.current = []; hitWicketUsedRef.current.clear(); damageCooldownRef.current = {};
     location.reload();
   };
 
@@ -966,15 +1087,27 @@ const ArenaPage: React.FC = () => {
                 </>
               )}
               {winner.imgSrc === "draw" && <p style={{ color: "#aaa", marginBottom: 15 }}>Both bubbles were eliminated!</p>}
-              <button onClick={resetGame} style={{ padding: "10px 25px", background: "#6b44ff", border: "none", color: "#fff", borderRadius: 6, cursor: "pointer", fontWeight: "bold", fontSize: 14 }}>Play Again</button>
+              
+              {/* 3 Main Action Buttons */}
+              <div style={{ display: "flex", gap: 10, flexDirection: "column", marginBottom: 0 }}>
+                <button onClick={resetGame} style={{ padding: "12px 20px", background: "#6b44ff", border: "none", color: "#fff", borderRadius: 8, cursor: "pointer", fontWeight: "bold", fontSize: 14, width: "100%" }}>
+                  ▶️ Play Again
+                </button>
+                <button onClick={() => window.history.back()} style={{ padding: "12px 20px", background: "rgba(100, 150, 255, 0.8)", border: "none", color: "#fff", borderRadius: 8, cursor: "pointer", fontWeight: "bold", fontSize: 14, width: "100%" }}>
+                  ← Back to Teams
+                </button>
+                <button onClick={() => { window.location.href = "/"; }} style={{ padding: "12px 20px", background: "rgba(255, 100, 100, 0.8)", border: "none", color: "#fff", borderRadius: 8, cursor: "pointer", fontWeight: "bold", fontSize: 14, width: "100%" }}>
+                  🔄 Reset Tournament
+                </button>
+              </div>
             </div>
           )}
         </div>
 
         {/* VS Panel (220px, BubbleBash leaderboard slot) */}
         <div style={{
-          width: 220, height: "95vh", background: "rgba(8,8,8,0.95)",
-          borderLeft: "3px solid rgba(61,59,59,0.55)", boxSizing: "border-box",
+          width: 220, height: "95vh", background: "rgba(8,8,8,0.98)",
+          borderLeft: "3px solid rgba(100,100,100,0.8)", boxSizing: "border-box",
           overflow: "hidden", display: "flex", flexDirection: "column",
           alignItems: "center", justifyContent: "center",
         }}>
