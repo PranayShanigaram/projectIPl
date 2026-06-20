@@ -1326,14 +1326,15 @@ const SquadSelectScreen: React.FC<{
     return bench[0];
   };
 
-  // Pick squad from last match stats for this team, fallback to autoPickSquad
+  // Pick squad from immediate previous match for this team, fallback to autoPickSquad
   const pickFromLastMatch = async (team: IPLTeam): Promise<Player[]> => {
     try {
       const mode = testMode ? 'test' : 'main';
       const res = await fetch(`http://localhost:5000/api/cricket/matches?mode=${mode}`);
       const matches: any[] = await res.json();
-      // Find last match involving this team (reverse order = newest first)
-      for (let i = matches.length - 1; i >= 0; i--) {
+      // Find the IMMEDIATE (most recent) match involving this team
+      // Matches are already sorted by date (newest last), so find first match with this team
+      for (let i = 0; i < matches.length; i++) {
         const mt = matches[i];
         const teamData = mt.teams?.find((t: any) => t.shortName === team.shortName);
         if (!teamData?.batting?.length) continue;
@@ -3974,40 +3975,40 @@ const MatchScreen: React.FC<{
               // Mark the replaced player as impacted out (won't bat)
               batTeam.battingStats[swapIdx].status = 'out';
               batTeam.battingStats[swapIdx].outType = 'impact sub';
-              // Insert impact player at the desired batting position
-              // Shift everyone from impactBatPos-1 onwards down by one position
-              const insertIdx = Math.max(batTeam.nextBatsmanIndex, batTeam.impactBatPos - 1);
-              // Remove swapped player and insert impact player at insertIdx
-              // First, place impact player at swapIdx slot
+              // Place impact player at swapIdx slot first
               batTeam.playing11[swapIdx] = imp;
               batTeam.battingStats[swapIdx] = { runs: 0, balls: 0, fours: 0, sixes: 0, status: 'dnb', outType: '' };
               batTeam.impactUsed = true;
               batTeam.impactReplacedIdx = swapIdx;
-              // Now shift: move impact player from swapIdx to insertIdx,
-              // shifting everyone in between down one position
-              if (swapIdx !== insertIdx && insertIdx < 11) {
-                if (swapIdx > insertIdx) {
-                  // Impact player is below target — shift players between insertIdx..swapIdx-1 down
+              // Now shift: move impact player from swapIdx to targetPos (impactBatPos - 1)
+              // If swapIdx is a bowler who completed their spell (subbed out), 
+              // place impact player directly at impactBatPos instead of bowler's position
+              const targetPos = batTeam.impactBatPos - 1;
+              if (swapIdx !== targetPos && targetPos < 11) {
+                // Place impact player at the desired batting position (targetPos)
+                // Shift players between swapIdx and targetPos
+                if (swapIdx > targetPos) {
+                  // Impact player is below target — shift players between targetPos..swapIdx-1 down
                   const impPlayer = batTeam.playing11[swapIdx];
                   const impStat = batTeam.battingStats[swapIdx];
-                  for (let si = swapIdx; si > insertIdx; si--) {
+                  for (let si = swapIdx; si > targetPos; si--) {
                     batTeam.playing11[si] = batTeam.playing11[si - 1];
                     batTeam.battingStats[si] = batTeam.battingStats[si - 1];
                   }
-                  batTeam.playing11[insertIdx] = impPlayer;
-                  batTeam.battingStats[insertIdx] = impStat;
+                  batTeam.playing11[targetPos] = impPlayer;
+                  batTeam.battingStats[targetPos] = impStat;
                 } else {
-                  // Impact player is above target — shift players between swapIdx+1..insertIdx up
+                  // Impact player is above target — shift players between swapIdx+1..targetPos up
                   const impPlayer = batTeam.playing11[swapIdx];
                   const impStat = batTeam.battingStats[swapIdx];
-                  for (let si = swapIdx; si < insertIdx; si++) {
+                  for (let si = swapIdx; si < targetPos; si++) {
                     batTeam.playing11[si] = batTeam.playing11[si + 1];
                     batTeam.battingStats[si] = batTeam.battingStats[si + 1];
                   }
-                  batTeam.playing11[insertIdx] = impPlayer;
-                  batTeam.battingStats[insertIdx] = impStat;
+                  batTeam.playing11[targetPos] = impPlayer;
+                  batTeam.battingStats[targetPos] = impStat;
                 }
-                batTeam.impactReplacedIdx = insertIdx;
+                batTeam.impactReplacedIdx = targetPos;
               }
               batTeam.bowlerIndices = getBowlerIndices(batTeam.playing11);
               impactAnimRef.current.push({ playerIn: imp.name, playerOut: replacedName, teamName: batTeam.team.shortName, role: 'bat', startedAt: now });
@@ -5674,7 +5675,17 @@ const MatchScreen: React.FC<{
                             <div>
                               <div style={{ fontSize: 14, fontWeight: 700, color: tm.team.primaryColor }}>{tm.team.shortName}</div>
                               <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>
-                                {tm.score}/{tm.wickets}
+                                {/* Show main match scores + super over scores in super over, regular scores otherwise */}
+                                {matchState.isSuperOver && superOverDataRef.current
+                                  ? <>
+                                      <span style={{ color: '#aaa' }}>{ti === 0 ? superOverDataRef.current.mainMatchT1Score : superOverDataRef.current.mainMatchT2Score}</span>
+                                      <span style={{ color: '#ffd700' }}>/{tm.wickets}</span>
+                                      <span style={{ color: '#666', fontSize: 16, marginLeft: 4 }}>→</span>
+                                      <span style={{ color: '#fff' }}>{tm.score}</span>
+                                      <span style={{ color: '#ef5350' }}>/{tm.wickets}</span>
+                                    </>
+                                  : `${tm.score}/${tm.wickets}`
+                                }
                                 {isWinner && <span style={{ color: "#ffd700", fontSize: 13, marginLeft: 6 }}>🏆</span>}
                               </div>
                             </div>
