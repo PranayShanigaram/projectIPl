@@ -10,7 +10,7 @@ let currentArena: string | null = null; // '1v1'
 let superbubblePlayer: string | null = null;
 let currentTestMode: boolean = false;
 
-export function setGame(id: string | null, arena?: string | null, brawlMode?: string | null) {
+export function setGame(id: string | null, arena?: string | null, _brawlMode?: string | null) {
   currentGame = id;
   currentArena = arena || null;
   superbubblePlayer = null;

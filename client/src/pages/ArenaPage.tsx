@@ -240,7 +240,7 @@ const ArenaPage: React.FC = () => {
   const [spikePositions, setSpikePositions] = useState<Spike[]>([]);
   const [bubbles, setBubbles] = useState<BubbleData[]>([]);
   const [projectilesUI, setProjectilesUI] = useState<Projectile[]>([]);
-  const [specialBallsUI, setSpecialBallsUI] = useState<SpecialBall[]>([]);
+  const [, setSpecialBallsUI] = useState<SpecialBall[]>([]);
   const [showSettings, setShowSettings] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     speed: true, spikes: false, blades: false, damage: false,

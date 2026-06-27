@@ -1,0 +1,122 @@
+[
+  {
+    "shortName": "CSK",
+    "played": 5,
+    "won": 3,
+    "lost": 2,
+    "tied": 0,
+    "totalRunsScored": 858,
+    "totalOversPlayed": 90.83333333333333,
+    "totalRunsConceded": 807,
+    "totalOversBowled": 86,
+    "pts": 6
+  },
+  {
+    "shortName": "DC",
+    "played": 4,
+    "won": 1,
+    "lost": 3,
+    "tied": 0,
+    "totalRunsScored": 650,
+    "totalOversPlayed": 75.83333333333333,
+    "totalRunsConceded": 696,
+    "totalOversBowled": 80,
+    "pts": 2
+  },
+  {
+    "shortName": "GT",
+    "played": 4,
+    "won": 3,
+    "lost": 1,
+    "tied": 0,
+    "totalRunsScored": 761,
+    "totalOversPlayed": 80,
+    "totalRunsConceded": 700,
+    "totalOversBowled": 79,
+    "pts": 6
+  },
+  {
+    "shortName": "KKR",
+    "played": 5,
+    "won": 1,
+    "lost": 4,
+    "tied": 0,
+    "totalRunsScored": 770,
+    "totalOversPlayed": 76.66666666666666,
+    "totalRunsConceded": 852,
+    "totalOversBowled": 80.16666666666667,
+    "pts": 2
+  },
+  {
+    "shortName": "LSG",
+    "played": 5,
+    "won": 3,
+    "lost": 2,
+    "tied": 0,
+    "totalRunsScored": 706,
+    "totalOversPlayed": 87,
+    "totalRunsConceded": 671,
+    "totalOversBowled": 83.83333333333334,
+    "pts": 6
+  },
+  {
+    "shortName": "MI",
+    "played": 5,
+    "won": 4,
+    "lost": 1,
+    "tied": 0,
+    "totalRunsScored": 861,
+    "totalOversPlayed": 84.5,
+    "totalRunsConceded": 877,
+    "totalOversBowled": 82.49999999999999,
+    "pts": 8
+  },
+  {
+    "shortName": "PBKS",
+    "played": 5,
+    "won": 2,
+    "lost": 3,
+    "tied": 0,
+    "totalRunsScored": 852,
+    "totalOversPlayed": 84.16666666666666,
+    "totalRunsConceded": 889,
+    "totalOversBowled": 89.16666666666666,
+    "pts": 4
+  },
+  {
+    "shortName": "RR",
+    "played": 5,
+    "won": 2,
+    "lost": 3,
+    "tied": 0,
+    "totalRunsScored": 735,
+    "totalOversPlayed": 71.66666666666666,
+    "totalRunsConceded": 833,
+    "totalOversBowled": 85.5,
+    "pts": 4
+  },
+  {
+    "shortName": "RCB",
+    "played": 5,
+    "won": 3,
+    "lost": 2,
+    "tied": 0,
+    "totalRunsScored": 888,
+    "totalOversPlayed": 84,
+    "totalRunsConceded": 881,
+    "totalOversBowled": 85.33333333333333,
+    "pts": 6
+  },
+  {
+    "shortName": "SRH",
+    "played": 5,
+    "won": 2,
+    "lost": 3,
+    "tied": 0,
+    "totalRunsScored": 1007,
+    "totalOversPlayed": 96.16666666666667,
+    "totalRunsConceded": 882,
+    "totalOversBowled": 79.33333333333333,
+    "pts": 4
+  }
+]

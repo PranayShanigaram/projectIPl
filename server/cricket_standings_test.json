@@ -25,14 +25,14 @@
   },
   {
     "shortName": "GT",
-    "played": 0,
+    "played": 1,
     "won": 0,
-    "lost": 0,
+    "lost": 1,
     "tied": 0,
-    "totalRunsScored": 0,
-    "totalOversPlayed": 0,
-    "totalRunsConceded": 0,
-    "totalOversBowled": 0,
+    "totalRunsScored": 113,
+    "totalOversPlayed": 11.666666666666666,
+    "totalRunsConceded": 217,
+    "totalOversBowled": 20,
     "pts": 0
   },
   {
@@ -97,15 +97,15 @@
   },
   {
     "shortName": "RCB",
-    "played": 0,
-    "won": 0,
+    "played": 1,
+    "won": 1,
     "lost": 0,
     "tied": 0,
-    "totalRunsScored": 0,
-    "totalOversPlayed": 0,
-    "totalRunsConceded": 0,
-    "totalOversBowled": 0,
-    "pts": 0
+    "totalRunsScored": 217,
+    "totalOversPlayed": 20,
+    "totalRunsConceded": 113,
+    "totalOversBowled": 11.666666666666666,
+    "pts": 2
   },
   {
     "shortName": "SRH",
