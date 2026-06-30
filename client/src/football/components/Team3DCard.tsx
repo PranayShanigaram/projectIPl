@@ -13,70 +13,31 @@ export const Team3DCard: React.FC<Team3DCardProps> = ({
   isSelected,
   onClick,
 }) => {
+  const style = {
+    "--team-primary": team.primaryColor,
+    "--team-secondary": team.secondaryColor,
+    "--team-accent": team.accentColor,
+  } as React.CSSProperties;
+
   return (
-    <div
+    <button
+      type="button"
+      className={`team-3d-card ${isSelected ? "selected" : ""}`}
       onClick={onClick}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        width: "180px",
-        height: "180px",
-        borderRadius: "12px",
-        background: `linear-gradient(135deg, ${team.primaryColor}, ${team.secondaryColor})`,
-        border: isSelected ? `4px solid ${team.accentColor}` : "2px solid rgba(255,255,255,0.2)",
-        cursor: "pointer",
-        transition: "all 0.3s ease",
-        transform: isSelected ? "scale(1.1)" : "scale(1)",
-        boxShadow: isSelected
-          ? `0 0 30px ${team.accentColor}, inset 0 0 20px rgba(255,255,255,0.1)`
-          : "0 4px 15px rgba(0,0,0,0.3)",
-        gap: "12px",
-        padding: "12px",
-        textAlign: "center",
-      }}
-      onMouseEnter={(e) => {
-        if (!isSelected) {
-          (e.currentTarget as HTMLElement).style.transform = "scale(1.05)";
-          (e.currentTarget as HTMLElement).style.boxShadow = `0 0 20px ${team.accentColor}`;
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!isSelected) {
-          (e.currentTarget as HTMLElement).style.transform = "scale(1)";
-          (e.currentTarget as HTMLElement).style.boxShadow = "0 4px 15px rgba(0,0,0,0.3)";
-        }
-      }}
+      style={style}
+      aria-label={`Select ${team.name}`}
     >
-      {/* Flag Emoji */}
-      <div style={{ fontSize: "64px", lineHeight: "1" }}>
-        {team.flag}
-      </div>
-
-      {/* Team Name */}
-      <div
-        style={{
-          fontSize: "14px",
-          fontWeight: "bold",
-          color: "#FFF",
-          textShadow: "0 2px 4px rgba(0,0,0,0.5)",
-          wordBreak: "break-word",
-        }}
-      >
-        {team.shortCode}
-      </div>
-
-      {/* Overall Rating */}
-      <div
-        style={{
-          fontSize: "11px",
-          color: team.accentColor,
-          fontWeight: "600",
-        }}
-      >
-        OVR: {team.overallRating}
-      </div>
-    </div>
+      <span className="team-3d-card__shine" />
+      <span className="team-3d-card__jersey" aria-hidden>
+        <span className="team-3d-card__neck" />
+        <span className="team-3d-card__stripe" />
+        <span className="team-3d-card__code">{team.shortCode}</span>
+      </span>
+      <span className="team-3d-card__flag-ring">
+        <span className="team-3d-card__flag">{team.flag}</span>
+      </span>
+      <span className="team-3d-card__name">{team.name}</span>
+      <span className="team-3d-card__rating">OVR {team.overallRating}</span>
+    </button>
   );
 };

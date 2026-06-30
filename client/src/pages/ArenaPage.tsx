@@ -1044,7 +1044,7 @@ const ArenaPage: React.FC = () => {
      JSX — BubbleBash 3-column: Arena | VS Panel | Controls
      ═══════════════════════════════════════════════════════ */
   return (
-    <div className="arena-page" style={{ display: "flex", height: "100vh", width: "100vw", background: pageBackgroundColor, overflow: "hidden", position: "relative", fontFamily: "system-ui, -apple-system, sans-serif", color: "#fff" }}>
+    <div className="arena-page" style={{ display: "flex", height: "100vh", width: "100vw", background: pageBackgroundColor, overflow: "auto", position: "relative", fontFamily: "system-ui, -apple-system, sans-serif", color: "#fff" }}>
 
       {/* ═══ LEFT: Arena + VS panel container (flex:1) ═══ */}
       <div style={{ flex: 1, display: "flex", position: "relative" }}>
