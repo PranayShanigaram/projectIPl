@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FootballPlayer, FootballTeam, PlayerPosition } from "../types/football";
+import {
+  initializeCommentary,
+  logGoal,
+  logPass,
+  logDribble,
+  logPossessionChange,
+  endCommentary,
+  getCurrentMatchId,
+} from "../../utils/commentaryClient";
+import { getAudioManager, resetAudioManager } from "../../utils/audioManager";
 
 type TeamSide = "home" | "away";
 
@@ -108,6 +118,8 @@ interface GameState {
   matchEnded: boolean;
   goals: GoalEvent[];
   goalFlash: { text: string; until: number } | null;
+  // Sliding text banner (goals, penalties, cards) that slides across screen
+  slideFlash: { text: string; color: string; until: number } | null;
   // Short announcement banner shown during a penalty (e.g. "PENALTY - NAME").
   penaltyBanner: { text: string; until: number } | null;
   // While timePassed < restartPauseUntil the game is frozen with players in
@@ -117,6 +129,11 @@ interface GameState {
   recentPasses: string[];
   dribbleUntil: number;
   ballHeldUntil: number;
+  intro: {
+    active: boolean;
+    phase: "card" | "home" | "away" | "done";
+    phaseTimeMs: number;
+  } | null;
   goalLineEscape: {
     holderId: string;
     team: TeamSide;
@@ -180,6 +197,8 @@ const DECISION_MIN = 100;
 const DECISION_MAX = 180;
 // How long the sliding GOAL / NO-GOAL result text is shown between shootout kicks.
 const SHOOTOUT_RESULT_MS = 2600;
+const INTRO_CARD_MS = 2800;
+const INTRO_SQUAD_MS = 2500;
 
 const ROLE_ORDER: PlayerPosition[] = ["GK", "DEF", "MID", "FWD"];
 
@@ -725,23 +744,6 @@ const chooseEscapePassTarget = (state: GameState, holder: PlayerBubble) => {
   return best[Math.floor(Math.random() * best.length)].mate;
 };
 
-const chooseGoalLinePassTarget = (state: GameState, holder: PlayerBubble) => {
-  const line = holder.team === "home" ? "right" : "left";
-  const insideX = line === "right" ? RIGHT_GOAL_X - 52 : LEFT_GOAL_X + 52;
-  const candidates = getPassCandidates(state, holder)
-    .filter((candidate) => {
-      const isInside = line === "right" ? candidate.mate.x < insideX : candidate.mate.x > insideX;
-      return isInside && candidate.mate.role !== "GK" && candidate.laneClear;
-    })
-    .sort((a, b) => {
-      const aSupport = a.d + Math.abs(a.mate.y - holder.y) * 0.35 - a.score * 0.05;
-      const bSupport = b.d + Math.abs(b.mate.y - holder.y) * 0.35 - b.score * 0.05;
-      return aSupport - bSupport;
-    });
-
-  return candidates[0]?.mate || null;
-};
-
 const getForwardRuns = (state: GameState, holder: PlayerBubble) => {
   const direction = holder.team === "home" ? 1 : -1;
   return activeTeamPlayers(state, holder.team)
@@ -1092,12 +1094,14 @@ const createInitialState = (
     matchEnded: false,
     goals: [],
     goalFlash: null,
+    slideFlash: null,
     penaltyBanner: null,
     restartPauseUntil: 2200,
     nextDecisionAt: 2400,
     recentPasses: [],
     dribbleUntil: 0,
     ballHeldUntil: 0,
+    intro: null,
     goalLineEscape: null,
     penalty: null,
     shootout: null,
@@ -1211,6 +1215,13 @@ export const FootballArena: React.FC<Props> = ({
   const gameStateRef = useRef<GameState>(
     createInitialState(homeTeam, awayTeam, homeSquad, awaySquad, homeFormation, awayFormation)
   );
+  
+  // Tracking refs for continuous commentary logging
+  const lastCommentaryLogRef = useRef<number>(0);
+  const lastBallHolderRef = useRef<string | null>(null);
+  const lastPossessionTeamRef = useRef<TeamSide | null>(null);
+  const lastPassModeRef = useRef<string | null>(null);
+  
   const [matchState, setMatchState] = useState(gameStateRef.current);
   const [shootoutOptIn, setShootoutOptIn] = useState(false);
   const currentHolder = findPlayer(matchState, matchState.ball.holderId);
@@ -1673,11 +1684,12 @@ export const FootballArena: React.FC<Props> = ({
         }
         if (state.penalty?.outcome) {
           state.penalty = null;
-          recordGoal(state, "home", false);
+          recordGoal(state, "home", false, true);
           resetAfterPenalty(state, "away");
         } else {
-          state.goalFlash = {
+          state.slideFlash = {
             text: "PENALTY SAVED!",
+            color: "#ff6b6b",
             until: state.timePassed + 1600,
           };
           state.ball.mode = "loose";
@@ -1705,11 +1717,12 @@ export const FootballArena: React.FC<Props> = ({
         }
         if (state.penalty?.outcome) {
           state.penalty = null;
-          recordGoal(state, "away", false);
+          recordGoal(state, "away", false, true);
           resetAfterPenalty(state, "home");
         } else {
-          state.goalFlash = {
+          state.slideFlash = {
             text: "PENALTY SAVED!",
+            color: "#ff6b6b",
             until: state.timePassed + 1600,
           };
           state.ball.mode = "loose";
@@ -1782,23 +1795,72 @@ export const FootballArena: React.FC<Props> = ({
         holderId: holder.id,
         team: holder.team,
         line,
-        deadline: state.timePassed + 10000,
+        deadline: state.timePassed + 5000,  // 5 seconds for striker to shoot
       };
+
+      // Reposition players for goal line scenario
+      const direction = holder.team === "home" ? 1 : -1;
+      const ownGoalX = holder.team === "home" ? RIGHT_GOAL_X : LEFT_GOAL_X;
+      const oppGoalX = holder.team === "home" ? LEFT_GOAL_X : RIGHT_GOAL_X;
+      const centerY = MARGIN + PITCH_HEIGHT / 2;
+
+      // Reset all players to home positions first
+      [...state.homePlayers, ...state.awayPlayers].forEach((p) => {
+        p.x = p.homeX;
+        p.y = p.homeY;
+        p.vx = 0;
+        p.vy = 0;
+        p.hasBall = false;
+        resetPlayerAI(p);
+      });
+
+      // Same team players: Position CLOSE to striker (supporting line)
+      const teammates = activeTeamPlayers(state, holder.team).filter((p) => p.id !== holder.id);
+      teammates.forEach((p, idx) => {
+        if (p.role === "MID") {
+          p.x = oppGoalX + direction * (200 + idx * 40);
+          p.y = centerY + (idx % 2 === 0 ? -80 : 80);
+        } else if (p.role === "DEF") {
+          p.x = oppGoalX + direction * (350 + idx * 30);
+          p.y = centerY + (idx % 3) * 80 - 80;
+        }
+      });
+
+      // Opposing players: Position FAR (defensive line)
+      const opponents = activeTeamPlayers(state, holder.team === "home" ? "away" : "home");
+      opponents.forEach((p, idx) => {
+        if (p.role === "GK") {
+          p.x = ownGoalX - direction * 50;
+          p.y = centerY;
+        } else {
+          p.x = ownGoalX - direction * (100 + idx * 40);
+          p.y = centerY + (idx % 3) * 100 - 100;
+        }
+      });
     }
 
     holder.vx = 0;
     holder.vy = 0;
 
     if (state.timePassed >= state.goalLineEscape.deadline) {
+      // Timeout: Award goal kick to defending team
       resolveGoalLineRestart(state, line, holder.team);
       return true;
     }
 
-    const target = chooseGoalLinePassTarget(state, holder);
-    if (target && holder.plannedAction !== "pass") {
-      preparePass(state, holder, target);
+    // Striker on goal line: PRIORITY 1 - Attempt shot (aerial preferred)
+    if (holder.plannedAction !== "shoot" && Math.random() < 0.5) {
+      prepareShot(state, holder);
+      return true;
     }
 
+    // PRIORITY 2 - Try another shot attempt if first fails
+    if (holder.plannedAction !== "shoot" && Math.random() < 0.5) {
+      prepareShot(state, holder);
+      return true;
+    }
+
+    // Otherwise hold position and try again next decision cycle
     return true;
   };
 
@@ -1853,42 +1915,44 @@ export const FootballArena: React.FC<Props> = ({
       place(player, player.homeX, player.homeY);
     });
 
+    // OWN TEAM: Position CLOSE to keeper (first line support)
     const defenders = activeTeamPlayers(state, team).filter((p) => p.role === "DEF").sort((a, b) => a.homeY - b.homeY);
     defenders.forEach((player, index) => {
       const ySlots = [0.22, 0.38, 0.62, 0.78];
       const wide = index === 0 || index === defenders.length - 1;
-      place(player, buildX(wide ? 205 : 145), yAt(ySlots[index % ySlots.length]));
+      place(player, buildX(wide ? 120 : 80), yAt(ySlots[index % ySlots.length])); // Closer to keeper
     });
 
     const midfielders = activeTeamPlayers(state, team).filter((p) => p.role === "MID").sort((a, b) => a.homeY - b.homeY);
     midfielders.forEach((player, index) => {
       const ySlots = [0.3, 0.5, 0.7, 0.42, 0.58];
-      place(player, buildX(index < 2 ? 285 : 365), yAt(ySlots[index % ySlots.length]));
+      place(player, buildX(index < 2 ? 200 : 280), yAt(ySlots[index % ySlots.length])); // Closer
     });
 
     const forwards = activeTeamPlayers(state, team).filter((p) => p.role === "FWD").sort((a, b) => a.homeY - b.homeY);
     forwards.forEach((player, index) => {
       const ySlots = [0.26, 0.5, 0.74];
-      place(player, buildX(560), yAt(ySlots[index % ySlots.length]));
+      place(player, buildX(420), yAt(ySlots[index % ySlots.length])); // Closer
     });
 
+    // OPPOSING TEAM: Position FAR (pressing but from distance)
     const pressingTeam: TeamSide = team === "home" ? "away" : "home";
     const pressers = activeTeamPlayers(state, pressingTeam).filter((p) => p.role === "FWD").sort((a, b) => a.homeY - b.homeY);
     pressers.forEach((player, index) => {
       const ySlots = [0.36, 0.5, 0.64];
-      place(player, buildX(105 + index * 24), yAt(ySlots[index % ySlots.length]));
+      place(player, buildX(280 + index * 35), yAt(ySlots[index % ySlots.length])); // Further away
     });
 
     const markers = activeTeamPlayers(state, pressingTeam).filter((p) => p.role === "MID").sort((a, b) => a.homeY - b.homeY);
     markers.forEach((player, index) => {
       const ySlots = [0.28, 0.44, 0.56, 0.72];
-      place(player, buildX(260 + (index % 2) * 55), yAt(ySlots[index % ySlots.length]));
+      place(player, buildX(400 + (index % 2) * 40), yAt(ySlots[index % ySlots.length])); // Further back
     });
 
     const compactDefs = activeTeamPlayers(state, pressingTeam).filter((p) => p.role === "DEF").sort((a, b) => a.homeY - b.homeY);
     compactDefs.forEach((player, index) => {
       const ySlots = [0.25, 0.4, 0.6, 0.75];
-      place(player, buildX(475), yAt(ySlots[index % ySlots.length]));
+      place(player, buildX(550), yAt(ySlots[index % ySlots.length])); // Deep back line
     });
 
     keeper.x = buildX(48);
@@ -1905,10 +1969,10 @@ export const FootballArena: React.FC<Props> = ({
     if (!taker) return;
     state.goalLineEscape = null;
     const direction = team === "home" ? 1 : -1;
-    const goalLineX = team === "home" ? RIGHT_GOAL_X : LEFT_GOAL_X;
+    const oppGoalX = team === "home" ? LEFT_GOAL_X : RIGHT_GOAL_X;
     const cornerY = state.ball.y < MARGIN + PITCH_HEIGHT / 2 ? MARGIN + 6 : MARGIN + PITCH_HEIGHT - 6;
     const centerY = MARGIN + PITCH_HEIGHT / 2;
-    const xFromGoal = (inside: number) => clamp(goalLineX - direction * inside, MARGIN + 20, MARGIN + PITCH_WIDTH - 20);
+    
     const place = (player: PlayerBubble, x: number, y: number) => {
       player.x = x;
       player.y = y;
@@ -1918,37 +1982,45 @@ export const FootballArena: React.FC<Props> = ({
       resetPlayerAI(player);
     };
 
+    // Reset all players to home positions first
     [...state.homePlayers, ...state.awayPlayers].forEach((player) => {
       place(player, player.homeX, player.homeY);
     });
 
+    // ATTACKING TEAM (CORNER TAKER): Position CLOSE in penalty box (first line to score)
     const attackers = activeTeamPlayers(state, team)
       .filter((p) => p.id !== taker.id && p.role !== "GK")
       .sort((a, b) => b.player.strength - a.player.strength || b.player.shooting - a.player.shooting);
+    
     attackers.forEach((player, index) => {
+      // Position close to goal in penalty box formation
       const boxY = [centerY - 70, centerY - 28, centerY + 28, centerY + 70, centerY - 108, centerY + 108];
-      const nearEdge = index >= 4;
-      place(player, xFromGoal(nearEdge ? 175 : 70 + (index % 2) * 45), clamp(boxY[index % boxY.length], MARGIN + 45, MARGIN + PITCH_HEIGHT - 45));
+      const xDist = index < 3 ? 50 : 100; // Closer for strikers, wider for support
+      place(player, oppGoalX - direction * xDist, clamp(boxY[index % boxY.length], MARGIN + 45, MARGIN + PITCH_HEIGHT - 45));
     });
 
+    // DEFENDING TEAM: Position FAR (back line to defend)
     const defendingTeam: TeamSide = team === "home" ? "away" : "home";
     const keeper = activeTeamPlayers(state, defendingTeam).find((p) => p.role === "GK");
     if (keeper) {
-      place(keeper, xFromGoal(14), centerY);
+      place(keeper, oppGoalX + direction * 30, centerY);
     }
 
+    // Defenders in back line (further from ball)
     const defenders = activeTeamPlayers(state, defendingTeam).filter((p) => p.role === "DEF").sort((a, b) => a.homeY - b.homeY);
     defenders.forEach((player, index) => {
-      const markY = [centerY - 88, centerY - 42, centerY, centerY + 42, centerY + 88];
-      place(player, xFromGoal(52 + (index % 2) * 42), clamp(markY[index % markY.length], MARGIN + 35, MARGIN + PITCH_HEIGHT - 35));
+      const backY = [centerY - 88, centerY - 42, centerY, centerY + 42, centerY + 88];
+      place(player, oppGoalX + direction * 120, clamp(backY[index % backY.length], MARGIN + 35, MARGIN + PITCH_HEIGHT - 35));
     });
 
+    // Defending midfielders further back
     const clearingMids = activeTeamPlayers(state, defendingTeam).filter((p) => p.role === "MID").sort((a, b) => a.homeY - b.homeY);
     clearingMids.forEach((player, index) => {
       const edgeY = [centerY - 95, centerY, centerY + 95, centerY - 48, centerY + 48];
-      place(player, xFromGoal(185), clamp(edgeY[index % edgeY.length], MARGIN + 45, MARGIN + PITCH_HEIGHT - 45));
+      place(player, oppGoalX + direction * 180, clamp(edgeY[index % edgeY.length], MARGIN + 45, MARGIN + PITCH_HEIGHT - 45));
     });
 
+    // Corner taker at corner flag
     place(taker, team === "home" ? RIGHT_GOAL_X - 12 : LEFT_GOAL_X + 12, cornerY);
     setBallToPlayer(state, taker);
     state.ballHeldUntil = state.timePassed + 1200;
@@ -2299,7 +2371,7 @@ export const FootballArena: React.FC<Props> = ({
     }
   };
 
-  const recordGoal = (state: GameState, scoringTeam: TeamSide, restart = true) => {
+  const recordGoal = (state: GameState, scoringTeam: TeamSide, restart = true, isPenalty = false) => {
     const scorer = findPlayer(state, state.ball.lastTouchId) || teamPlayers(state, scoringTeam)[0];
     if (scoringTeam === "home") {
       state.homeScore += 1;
@@ -2315,10 +2387,29 @@ export const FootballArena: React.FC<Props> = ({
       team: scoringTeam,
       player: scorer.player.name,
     });
-    state.goalFlash = {
+    
+    // Sliding text effect (like shootout)
+    state.slideFlash = {
       text: `GOAL ${teamName} - ${scorer.player.name}`,
-      until: state.timePassed + 1800,
+      color: scoringTeam === "home" ? homeTeam.primaryColor : awayTeam.primaryColor,
+      until: state.timePassed + 2000,
     };
+    
+    // Log goal to commentary system
+    const scoreLine = `${state.homeScore} - ${state.awayScore}`;
+    logGoal(scorer.player.name, teamName, scoreLine);
+    
+    // Play goal sound immediately (no latency)
+    const audioManager = getAudioManager();
+    if (isPenalty) {
+      // Penalty goal
+      audioManager.playPenaltyGoalSound();
+    } else {
+      // Regular match goal
+      const goalNumber = state.goals.length % 2 === 0 ? 2 : 1;
+      audioManager.playGoalSound(goalNumber as 1 | 2);
+    }
+    
     state.recentPasses = [];
     state.dribbleUntil = 0;
     if (restart) {
@@ -2344,8 +2435,9 @@ export const FootballArena: React.FC<Props> = ({
       holder.redCard = true;
     }
 
-    state.goalFlash = {
+    state.slideFlash = {
       text: `${card === "yellow" ? "YELLOW" : "RED"} CARD - ${holder.player.name}`,
+      color: card === "yellow" ? "#ffd54f" : "#ff5252",
       until: state.timePassed + 1500,
     };
 
@@ -2391,10 +2483,10 @@ export const FootballArena: React.FC<Props> = ({
       shootAt: (mode || "auto") === "auto" ? state.timePassed + 3000 : null,
       chosenOutcome: null,
     };
-    // Only a short "PENALTY - TEAM" announcement is shown; no internal status.
-    const teamName = penaltyTeam === "home" ? homeTeam.shortCode : awayTeam.shortCode;
+    // Only a short "PENALTY KICK - COUNTRY" announcement is shown; no internal status.
+    const countryName = penaltyTeam === "home" ? homeTeam.name : awayTeam.name;
     state.penaltyBanner = {
-      text: `PENALTY - ${teamName}`,
+      text: `PENALTY KICK - ${countryName}`,
       until: state.timePassed + 2600,
     };
     state.goalFlash = null;
@@ -2519,7 +2611,23 @@ export const FootballArena: React.FC<Props> = ({
     const state = gameStateRef.current;
     state.shootoutEnabled = shootoutOptIn;
     state.started = true;
+    state.intro = { active: true, phase: "card", phaseTimeMs: 0 };
+    state.timePassed = 0;
     lastTimeRef.current = 0;
+    
+    // Initialize commentary for this match
+    if (!getCurrentMatchId()) {
+      const matchId = `match_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      initializeCommentary(matchId, 
+        { name: homeTeam.name, flag: homeTeam.flag },
+        { name: awayTeam.name, flag: awayTeam.flag }
+      );
+    }
+    
+    // Initialize background crowd audio
+    const audioManager = getAudioManager();
+    audioManager.initializeBackground(0); // Start from beginning
+    
     refreshMatchState();
   };
 
@@ -2654,6 +2762,11 @@ export const FootballArena: React.FC<Props> = ({
       goal: isGoal,
       until: state.timePassed + SHOOTOUT_RESULT_MS,
     };
+    // Play shootout goal/miss sound
+    if (isGoal) {
+      const audioManager = getAudioManager();
+      audioManager.playShootoutGoalSound();
+    }
     state.penalty = null;
     state.ball.mode = "loose";
     state.ball.vx = 0;
@@ -2701,6 +2814,23 @@ export const FootballArena: React.FC<Props> = ({
     if (state.matchEnded) return;
     // The match is frozen until the user presses Start.
     if (!state.started) return;
+
+    if (state.intro?.active) {
+      state.intro.phaseTimeMs += deltaMs;
+      const duration = state.intro.phase === "card" ? INTRO_CARD_MS : INTRO_SQUAD_MS;
+      if (state.intro.phaseTimeMs >= duration) {
+        if (state.intro.phase === "card") {
+          state.intro.phase = "home";
+          state.intro.phaseTimeMs = 0;
+        } else if (state.intro.phase === "home") {
+          state.intro.phase = "away";
+          state.intro.phaseTimeMs = 0;
+        } else {
+          state.intro = null;
+        }
+      }
+      return;
+    }
 
     // Keep one clock moving for restart and shootout phase timers. Possession
     // stats only accrue during normal play.
@@ -3276,6 +3406,139 @@ export const FootballArena: React.FC<Props> = ({
     ctx.restore();
   };
 
+  // Sliding text for goals, penalties, and cards (slides across screen like shootout results)
+  const drawSlideFlash = (ctx: CanvasRenderingContext2D) => {
+    const state = gameStateRef.current;
+    if (!state.slideFlash) return;
+    
+    const remaining = state.slideFlash.until - state.timePassed;
+    if (remaining <= 0) {
+      state.slideFlash = null;
+      return;
+    }
+    
+    const duration = 2000; // 2 seconds
+    const progress = clamp(1 - remaining / duration, 0, 1);
+    const y = CANVAS_HEIGHT / 2;
+    // Slide from off-screen right to off-screen left
+    const x = CANVAS_WIDTH + 200 - progress * (CANVAS_WIDTH + 400);
+    
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "900 90px Arial";
+    ctx.fillStyle = state.slideFlash.color;
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = 16;
+    ctx.fillText(state.slideFlash.text, x, y);
+    ctx.restore();
+  };
+
+  const drawIntroOverlay = (ctx: CanvasRenderingContext2D) => {
+    const state = gameStateRef.current;
+    const intro = state.intro;
+    if (!intro?.active) return;
+
+    const duration = intro.phase === "card" ? INTRO_CARD_MS : INTRO_SQUAD_MS;
+    const progress = clamp(intro.phaseTimeMs / duration, 0, 1);
+    const eased = progress < 0.5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+    const panelW = 640;
+    const panelH = 360;
+    const panelX = (CANVAS_WIDTH - panelW) / 2;
+    const panelY = (CANVAS_HEIGHT - panelH) / 2 - 16;
+    const rise = (1 - eased) * 28;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(3,9,18,0.92)";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    const glow = ctx.createRadialGradient(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 30, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 380);
+    glow.addColorStop(0, "rgba(255,213,79,0.24)");
+    glow.addColorStop(0.6, "rgba(47,125,255,0.12)");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    ctx.save();
+    ctx.translate(panelX + panelW / 2, panelY + panelH / 2 + rise);
+    ctx.scale(0.94 + eased * 0.08, 0.92 + eased * 0.08);
+    ctx.translate(-(panelX + panelW / 2), -(panelY + panelH / 2 + rise));
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = 38;
+    ctx.fillStyle = "rgba(7,14,25,0.96)";
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 26);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,255,255,0.15)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const sheen = ctx.createLinearGradient(panelX, panelY, panelX + panelW, panelY + panelH);
+    sheen.addColorStop(0, "rgba(255,255,255,0.16)");
+    sheen.addColorStop(0.25, "rgba(255,255,255,0.03)");
+    sheen.addColorStop(1, "rgba(255,255,255,0.08)");
+    ctx.fillStyle = sheen;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 26);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.globalAlpha = 0.82 + 0.18 * eased;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    if (intro.phase === "card") {
+      ctx.fillStyle = "#ffd54f";
+      ctx.font = "900 26px Arial";
+      ctx.fillText("KICK-OFF PRESENTATION", CANVAS_WIDTH / 2, panelY + 74);
+      ctx.font = "900 76px Arial";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(`${homeTeam.flag} ${homeTeam.shortCode}`, CANVAS_WIDTH / 2 - 150, panelY + 176);
+      ctx.fillStyle = "#ffd54f";
+      ctx.fillText("VS", CANVAS_WIDTH / 2, panelY + 176);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(`${awayTeam.shortCode} ${awayTeam.flag}`, CANVAS_WIDTH / 2 + 150, panelY + 176);
+      ctx.font = "800 24px Arial";
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillText(`${homeTeam.name} • ${awayTeam.name}`, CANVAS_WIDTH / 2, panelY + 228);
+      ctx.font = "700 18px Arial";
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
+      ctx.fillText("A new contest is about to unfold", CANVAS_WIDTH / 2, panelY + 274);
+    } else {
+      const squad = intro.phase === "home" ? (homeSquad?.length ? homeSquad : homeTeam.players) : (awaySquad?.length ? awaySquad : awayTeam.players);
+      const team = intro.phase === "home" ? homeTeam : awayTeam;
+      const title = intro.phase === "home" ? "HOME SQUAD" : "AWAY SQUAD";
+      ctx.fillStyle = "#ffd54f";
+      ctx.font = "900 26px Arial";
+      ctx.fillText(title, CANVAS_WIDTH / 2, panelY + 70);
+      ctx.font = "900 34px Arial";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(`${team.flag} ${team.name}`, CANVAS_WIDTH / 2, panelY + 116);
+
+      ctx.font = "700 18px Arial";
+      ctx.fillStyle = "rgba(255,255,255,0.84)";
+      ctx.fillText("Starting XI", CANVAS_WIDTH / 2, panelY + 150);
+
+      const entries = squad.slice(0, 11);
+      const columns = 2;
+      const rowHeight = 24;
+      const startX = CANVAS_WIDTH / 2 - 190;
+      const startY = panelY + 182;
+      entries.forEach((player, index) => {
+        const col = index % columns;
+        const row = Math.floor(index / columns);
+        const x = startX + col * 220;
+        const y = startY + row * rowHeight;
+        ctx.fillStyle = index === 0 ? "#8ce99a" : "rgba(255,255,255,0.88)";
+        ctx.font = "700 16px Arial";
+        ctx.fillText(`${player.jersey}. ${player.name}`, x, y);
+      });
+    }
+
+    ctx.restore();
+  };
+
   const drawShootoutLineup = (
     ctx: CanvasRenderingContext2D,
     so: NonNullable<GameState["shootout"]>
@@ -3407,6 +3670,12 @@ export const FootballArena: React.FC<Props> = ({
     ctx.restore();
 
     drawHud(ctx);
+
+    // Draw the pre-match intro presentation on top of the live pitch.
+    drawIntroOverlay(ctx);
+    
+    // Draw sliding text effects (goals, penalties, cards)
+    drawSlideFlash(ctx);
   };
 
   useEffect(() => {
@@ -3420,6 +3689,44 @@ export const FootballArena: React.FC<Props> = ({
       setMatchState({ ...gameStateRef.current });
 
       const state = gameStateRef.current;
+      
+      // Log continuous events (dribbling, possession, passes) periodically
+      if (getCurrentMatchId() && state.started && !state.matchEnded) {
+        const now = Date.now();
+        const holder = findPlayer(state, state.ball.holderId);
+        
+        // Log pass completions (when ball transitions from pass mode to held with a new holder)
+        if (lastPassModeRef.current === "pass" && state.ball.mode === "held" && holder) {
+          logPass(holder.player.name, holder.player.name, holder.team === "home" ? homeTeam.shortCode : awayTeam.shortCode);
+        }
+        lastPassModeRef.current = state.ball.mode;
+        
+        if (now - lastCommentaryLogRef.current > 2000) { // Log every 2 seconds
+          lastCommentaryLogRef.current = now;
+          
+          if (holder && state.ball.mode === "held") {
+            // Log dribbling if ball holder changed
+            if (holder.id !== lastBallHolderRef.current) {
+              lastBallHolderRef.current = holder.id;
+              logDribble(holder.player.name, holder.team === "home" ? homeTeam.shortCode : awayTeam.shortCode, "forward");
+            }
+            
+            // Log possession
+            if (holder.team !== lastPossessionTeamRef.current) {
+              lastPossessionTeamRef.current = holder.team;
+              const area = holder.x < 400 ? "defense" : holder.x < 800 ? "midfield" : "attack";
+              logPossessionChange(holder.team === "home" ? homeTeam.shortCode : awayTeam.shortCode, area);
+            }
+          }
+          
+          // Sync background audio timeline to match time
+          if (getCurrentMatchId()) {
+            const audioManager = getAudioManager();
+            audioManager.updateBackgroundTime(state.timePassed);
+          }
+        }
+      }
+      
       if (!state.matchEnded) {
         animationRef.current = requestAnimationFrame(gameLoop);
         return;
@@ -3465,6 +3772,16 @@ export const FootballArena: React.FC<Props> = ({
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
     };
   }, [homeTeam, awayTeam, onMatchEnd]);
+
+  // Cleanup commentary and audio when match ends
+  useEffect(() => {
+    if (matchState.matchEnded && getCurrentMatchId()) {
+      endCommentary();
+      const audioManager = getAudioManager();
+      audioManager.stopBackground();
+      resetAudioManager();
+    }
+  }, [matchState.matchEnded]);
 
   return (
     <div

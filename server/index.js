@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
+const CommentaryGenerator = require("./commentaryGenerator");
 
 const app = express();
 const PORT = 5000;
@@ -575,4 +576,232 @@ app.post("/api/cricket/backup", (req, res) => {
 app.listen(PORT, () => {
   console.log(`🚀 IPL Brawl 1v1 server running on http://localhost:${PORT}`);
   console.log(`📊 Brawl stats loaded: ${Object.keys(brawlStore.totals_1v1 || {}).length} players, ${Object.keys(brawlStore.games || {}).length} games`);
+});
+
+/* ═══════════════════════════════════════════════════════
+   FOOTBALL COMMENTARY — Real-time match narration
+   ═══════════════════════════════════════════════════════ */
+
+// Storage for active commentary generators per match ID
+const activeCommentaries = {};
+
+// Initialize commentary session
+app.post("/api/football/commentary/init", (req, res) => {
+  try {
+    const { matchId, homeTeam, awayTeam } = req.body;
+    if (!matchId || !homeTeam || !awayTeam) {
+      return res.status(400).json({ error: "matchId, homeTeam, and awayTeam required" });
+    }
+
+    // Create new commentary generator
+    const commentary = new CommentaryGenerator(homeTeam, awayTeam, matchId);
+    activeCommentaries[matchId] = commentary;
+    
+    commentary.matchStarted();
+    
+    const filePath = commentary.getCommentaryFile();
+    console.log(`📝 Commentary initialized for match ${matchId}: ${filePath}`);
+    
+    res.json({ 
+      ok: true, 
+      matchId, 
+      filePath,
+      message: "Commentary session started"
+    });
+  } catch (e) {
+    console.error("Error initializing commentary", e);
+    res.status(500).json({ error: "failed to initialize commentary" });
+  }
+});
+
+// Log commentary event
+app.post("/api/football/commentary/event", (req, res) => {
+  try {
+    const { matchId, eventType, playerName, receiverName, teamName, scoreLine, shotOnTarget, cardType, shootoutScore, decision, reason, area } = req.body;
+    
+    if (!matchId || !eventType) {
+      return res.status(400).json({ error: "matchId and eventType required" });
+    }
+
+    const commentary = activeCommentaries[matchId];
+    if (!commentary) {
+      return res.status(404).json({ error: "Commentary session not found for this match" });
+    }
+
+    // Handle different event types
+    switch (eventType) {
+      case "pass":
+        commentary.passCommentary(playerName, receiverName, teamName);
+        break;
+      
+      case "shot":
+        commentary.shotCommentary(playerName, teamName, shotOnTarget === true);
+        break;
+      
+      case "goal":
+        commentary.goalCommentary(teamName, playerName, scoreLine);
+        break;
+      
+      case "penalty":
+        commentary.penaltyCommentary(teamName, playerName);
+        break;
+      
+      case "goalKick":
+        commentary.goalKickCommentary(teamName);
+        break;
+      
+      case "corner":
+        commentary.cornerCommentary(teamName);
+        break;
+      
+      case "throwIn":
+        commentary.throwInCommentary(teamName);
+        break;
+      
+      case "card":
+        commentary.cardCommentary(cardType, playerName);
+        break;
+      
+      case "shootoutStart":
+        commentary.shootoutCommentary();
+        break;
+      
+      case "shootoutGoal":
+        commentary.shootoutGoalCommentary(playerName, teamName, shootoutScore);
+        break;
+      
+      case "shootoutMiss":
+        commentary.shootoutMissCommentary(playerName, teamName, shootoutScore);
+        break;
+      
+      case "matchEnd":
+        const isShootout = shootoutScore ? true : false;
+        commentary.matchEndCommentary(playerName, scoreLine, isShootout);
+        break;
+
+      case "dribble":
+        commentary.dribbleCommentary(playerName, teamName);
+        break;
+
+      case "decision":
+        commentary.decisionCommentary(playerName, decision, reason);
+        break;
+
+      case "block":
+        commentary.blockCommentary(playerName, receiverName);
+        break;
+
+      case "possession":
+        commentary.possessionCommentary(teamName, area);
+        break;
+
+      case "nearMiss":
+        commentary.nearMissCommentary(playerName, teamName);
+        break;
+      
+      default:
+        return res.status(400).json({ error: `Unknown event type: ${eventType}` });
+    }
+
+    res.json({ ok: true, eventType, matchId });
+  } catch (e) {
+    console.error("Error logging commentary event", e);
+    res.status(500).json({ error: "failed to log event" });
+  }
+});
+
+// Get commentary file path for a match
+app.get("/api/football/commentary/file", (req, res) => {
+  try {
+    const { matchId } = req.query;
+    
+    if (!matchId) {
+      return res.status(400).json({ error: "matchId required" });
+    }
+
+    const commentary = activeCommentaries[matchId];
+    if (!commentary) {
+      return res.status(404).json({ error: "Commentary session not found" });
+    }
+
+    const filePath = commentary.getCommentaryFile();
+    res.json({ 
+      ok: true, 
+      matchId, 
+      filePath,
+      exists: fs.existsSync(filePath)
+    });
+  } catch (e) {
+    console.error("Error getting commentary file", e);
+    res.status(500).json({ error: "failed to get file path" });
+  }
+});
+
+// Get commentary content from file
+app.get("/api/football/commentary/content", (req, res) => {
+  try {
+    const { matchId } = req.query;
+    
+    if (!matchId) {
+      return res.status(400).json({ error: "matchId required" });
+    }
+
+    const commentary = activeCommentaries[matchId];
+    if (!commentary) {
+      return res.status(404).json({ error: "Commentary session not found" });
+    }
+
+    const filePath = commentary.getCommentaryFile();
+    if (!fs.existsSync(filePath)) {
+      return res.json({ ok: true, content: "" });
+    }
+
+    const content = fs.readFileSync(filePath, "utf8");
+    res.json({ 
+      ok: true, 
+      matchId, 
+      content,
+      lines: content.split('\n').length
+    });
+  } catch (e) {
+    console.error("Error reading commentary content", e);
+    res.status(500).json({ error: "failed to read content" });
+  }
+});
+
+// End commentary session
+app.post("/api/football/commentary/end", (req, res) => {
+  try {
+    const { matchId } = req.body;
+    
+    if (!matchId) {
+      return res.status(400).json({ error: "matchId required" });
+    }
+
+    if (activeCommentaries[matchId]) {
+      const filePath = activeCommentaries[matchId].getCommentaryFile();
+      delete activeCommentaries[matchId];
+      console.log(`🏁 Commentary session ended for match ${matchId}`);
+      res.json({ ok: true, matchId, message: "Commentary session ended" });
+    } else {
+      res.status(404).json({ error: "Commentary session not found" });
+    }
+  } catch (e) {
+    console.error("Error ending commentary", e);
+    res.status(500).json({ error: "failed to end session" });
+  }
+});
+
+// List all active commentary sessions
+app.get("/api/football/commentary/active", (req, res) => {
+  try {
+    const sessions = Object.keys(activeCommentaries).map(matchId => ({
+      matchId,
+      filePath: activeCommentaries[matchId].getCommentaryFile()
+    }));
+    res.json({ ok: true, sessions });
+  } catch (e) {
+    console.error("Error listing sessions", e);
+    res.status(500).json({ error: "failed to list sessions" });
+  }
 });
