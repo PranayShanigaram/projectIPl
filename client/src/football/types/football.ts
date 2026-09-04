@@ -3,7 +3,17 @@
    ═══════════════════════════════════════════════════════════ */
 
 export type PlayerPosition = "GK" | "DEF" | "MID" | "FWD";
-export type FormationType = "4-3-3" | "4-2-3-1" | "3-5-2" | "5-3-2" | "3-4-3";
+export type FormationType =
+  | "4-3-3"
+  | "4-4-2"
+  | "4-2-3-1"
+  | "3-5-2"
+  | "5-3-2"
+  | "3-4-3"
+  | "4-5-1"
+  | "4-1-4-1"
+  | "5-4-1"
+  | "4-2-4";
 
 export interface FootballPlayer {
   id: string;
@@ -210,32 +220,62 @@ export const FORMATION_TEMPLATES: Record<FormationType, FormationTemplate> = {
   "4-3-3": {
     type: "4-3-3",
     name: "Classic 4-3-3",
-    description: "Balanced formation with 4 defenders, 3 midfielders, 3 forwards",
+    description: "Balanced attack with 4 defenders, 3 midfielders, 3 forwards",
     layout: { defenders: 4, midfielders: 3, forwards: 3 },
+  },
+  "4-4-2": {
+    type: "4-4-2",
+    name: "Classic 4-4-2",
+    description: "Timeless shape with two strikers and a flat midfield four",
+    layout: { defenders: 4, midfielders: 4, forwards: 2 },
   },
   "4-2-3-1": {
     type: "4-2-3-1",
-    name: "Defensive 4-2-3-1",
-    description: "Strong defense with 2 defensive midfielders",
+    name: "Modern 4-2-3-1",
+    description: "Two holding mids shield the back line behind a creative three",
     layout: { defenders: 4, midfielders: 5, forwards: 1 },
   },
   "3-5-2": {
     type: "3-5-2",
     name: "Wing-Play 3-5-2",
-    description: "3 defenders with emphasis on midfield width",
+    description: "3 defenders with wing-backs and a packed midfield five",
     layout: { defenders: 3, midfielders: 5, forwards: 2 },
   },
   "5-3-2": {
     type: "5-3-2",
     name: "Defensive 5-3-2",
-    description: "Ultra-defensive with 5 defenders",
+    description: "Solid low block with 5 at the back and two strikers to counter",
     layout: { defenders: 5, midfielders: 3, forwards: 2 },
   },
   "3-4-3": {
     type: "3-4-3",
     name: "Attacking 3-4-3",
-    description: "3 defenders, 4 midfielders, 3 attackers",
+    description: "Front-foot football with 3 defenders and a bold front three",
     layout: { defenders: 3, midfielders: 4, forwards: 3 },
+  },
+  "4-5-1": {
+    type: "4-5-1",
+    name: "Compact 4-5-1",
+    description: "Congest midfield with five and press from a lone striker",
+    layout: { defenders: 4, midfielders: 5, forwards: 1 },
+  },
+  "4-1-4-1": {
+    type: "4-1-4-1",
+    name: "Balanced 4-1-4-1",
+    description: "A single pivot anchors a disciplined 4-4 shell",
+    layout: { defenders: 4, midfielders: 5, forwards: 1 },
+  },
+  "5-4-1": {
+    type: "5-4-1",
+    name: "Ultra-Defensive 5-4-1",
+    description: "Park the bus with 5 defenders and a banked midfield four",
+    layout: { defenders: 5, midfielders: 4, forwards: 1 },
+  },
+  "4-2-4": {
+    type: "4-2-4",
+    name: "All-Out 4-2-4",
+    description: "Maximum attack with four forwards and just two in midfield",
+    layout: { defenders: 4, midfielders: 2, forwards: 4 },
   },
 };
 

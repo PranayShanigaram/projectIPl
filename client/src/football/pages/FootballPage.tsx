@@ -74,22 +74,27 @@ export const FootballPage: React.FC = () => {
   const [showResultActions, setShowResultActions] = useState(false);
 
   const renderFormationPitch = (template: (typeof FORMATION_TEMPLATES)[FormationType]) => {
-    const rows = [
-      { label: "FWD", count: template.layout.forwards },
-      { label: "MID", count: template.layout.midfielders },
-      { label: "DEF", count: template.layout.defenders },
-      { label: "GK", count: 1 },
-    ];
+    // Parse the formation code (e.g. "4-2-3-1") into outfield bands so the mini
+    // pitch shows the real shape rather than a flat DEF/MID/FWD grouping.
+    const bands = template.type
+      .split("-")
+      .map((n) => parseInt(n, 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
 
     return (
       <div className="formation-pitch" aria-hidden>
-        {rows.map((row) => (
-          <div key={`${template.type}-${row.label}`} className={`formation-pitch__row ${row.label.toLowerCase()}`}>
-            {Array.from({ length: row.count }, (_, index) => (
-              <span key={`${row.label}-${index}`} className="formation-pitch__dot" />
+        <div className="formation-pitch__markings" />
+        {/* Forwards first (top), goalkeeper last (bottom). */}
+        {[...bands].reverse().map((count, bandIndex) => (
+          <div key={`${template.type}-band-${bandIndex}`} className="formation-pitch__row">
+            {Array.from({ length: count }, (_, index) => (
+              <span key={`b${bandIndex}-${index}`} className="formation-pitch__dot" />
             ))}
           </div>
         ))}
+        <div className="formation-pitch__row gk">
+          <span className="formation-pitch__dot gk" />
+        </div>
       </div>
     );
   };
@@ -418,9 +423,9 @@ export const FootballPage: React.FC = () => {
               <div className="formation-type">{template.type}</div>
               <div className="formation-desc">{template.description}</div>
               <div className="formation-layout">
-                <span>Defenders: {template.layout.defenders}</span>
-                <span>Midfielders: {template.layout.midfielders}</span>
-                <span>Forwards: {template.layout.forwards}</span>
+                <span><small>DEF</small>{template.layout.defenders}</span>
+                <span><small>MID</small>{template.layout.midfielders}</span>
+                <span><small>FWD</small>{template.layout.forwards}</span>
               </div>
             </div>
           ))}
@@ -519,8 +524,10 @@ export const FootballPage: React.FC = () => {
 
     return (
       <div className="football-container result-phase">
-        <div className="scorecard">
-          <div className="scorecard__title">FULL TIME</div>
+        <div className="result-arena">
+          <div className="result-pitch">
+            <div className="scorecard">
+              <div className="scorecard__title">FULL TIME</div>
 
           <div className="scorecard__main">
             <div className={`scorecard__team ${winnerSide === "home" ? "winner" : ""}`}>
@@ -605,16 +612,20 @@ export const FootballPage: React.FC = () => {
           </div>
         </div>
 
-        {showResultActions && (
-          <div className="result-actions-card">
-            <button onClick={resetGame} className="btn btn-primary">
-              🔄 PLAY AGAIN
-            </button>
-            <button onClick={() => navigate("/menu")} className="btn btn-secondary">
-              ← MENU
-            </button>
           </div>
-        )}
+          <aside className="result-side">
+            {showResultActions && (
+              <div className="result-actions-card">
+                <button onClick={resetGame} className="btn btn-primary">
+                  🔄 PLAY AGAIN
+                </button>
+                <button onClick={() => navigate("/menu")} className="btn btn-secondary">
+                  ← MENU
+                </button>
+              </div>
+            )}
+          </aside>
+        </div>
       </div>
     );
   }

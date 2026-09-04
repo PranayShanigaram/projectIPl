@@ -119,7 +119,7 @@ interface GameState {
   goals: GoalEvent[];
   goalFlash: { text: string; until: number } | null;
   // Sliding text banner (goals, penalties, cards) that slides across screen
-  slideFlash: { text: string; color: string; until: number } | null;
+  slideFlash: { text: string; color: string; until: number; duration?: number } | null;
   // Short announcement banner shown during a penalty (e.g. "PENALTY - NAME").
   penaltyBanner: { text: string; until: number } | null;
   // While timePassed < restartPauseUntil the game is frozen with players in
@@ -167,6 +167,13 @@ interface GameState {
     resultFlash: { text: string; goal: boolean; until: number } | null;
     winner: TeamSide | null;
   } | null;
+  halfTimeTriggered?: boolean;
+  // Second-half visual side switch. The simulation is never mirrored (home
+  // still attacks "right" internally); only the on-pitch rendering is flipped
+  // so the teams appear to have swapped ends after the interval.
+  secondHalf: boolean;
+  // Match-clock moment at which the side switch + second-half kickoff fire.
+  halfTimeSwitchAt: number | null;
 }
 
 const PITCH_WIDTH = 1200;
@@ -183,6 +190,8 @@ const PLAYER_RADIUS = 17;
 const BALL_RADIUS = 8;
 const AIR_GRAVITY = 0.6; // downward acceleration for lofted (airborne) balls
 const MATCH_DURATION = 180000;
+// Slightly speed up the match clock (1.0 = real time, >1 = faster)
+const CLOCK_SPEED = 1.12;
 const GOAL_HEIGHT = 170;
 const GOAL_DEPTH = 42;
 const GOAL_TOP = MARGIN + PITCH_HEIGHT / 2 - GOAL_HEIGHT / 2;
@@ -190,6 +199,10 @@ const GOAL_BOTTOM = MARGIN + PITCH_HEIGHT / 2 + GOAL_HEIGHT / 2;
 const LEFT_GOAL_X = MARGIN;
 const RIGHT_GOAL_X = MARGIN + PITCH_WIDTH;
 const PASS_RANGE = 420;
+// Circular "radar" the ball carrier scans for team-mates when the user asks
+// for a manual pass. ~25 m on the pitch (PITCH_WIDTH 1200px ≈ 105 m, so
+// 1 m ≈ 11.4px → 25 m ≈ 285px). Used for the pass target + the on-screen count.
+const PASS_RADAR_RADIUS = 285;
 const ROTATION_SPEED = 0.12;
 // Support angle/radius helpers removed (support positioning now uses relative runs)
 const COUNTER_SPEED = 1.05;const BUILDUP_SPEED = 0.72;const CUTBACK_DISTANCE = 140;
@@ -203,6 +216,20 @@ const INTRO_SQUAD_MS = 2500;
 const ROLE_ORDER: PlayerPosition[] = ["GK", "DEF", "MID", "FWD"];
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+// Lighten (percent > 0) or darken (percent < 0) a #rrggbb colour. Non-hex
+// inputs are returned unchanged so callers stay safe with any colour string.
+const shadeColor = (color: string, percent: number) => {
+  const hex = color.replace("#", "");
+  if (hex.length !== 6) return color;
+  const num = parseInt(hex, 16);
+  if (Number.isNaN(num)) return color;
+  const amt = Math.round(2.55 * percent);
+  const r = clamp((num >> 16) + amt, 0, 255);
+  const g = clamp(((num >> 8) & 0xff) + amt, 0, 255);
+  const b = clamp((num & 0xff) + amt, 0, 255);
+  return `rgb(${r}, ${g}, ${b})`;
+};
 
 const distance = (x1: number, y1: number, x2: number, y2: number) => {
   const dx = x2 - x1;
@@ -462,8 +489,39 @@ const startShot = (state: GameState, holder: PlayerBubble) => {
 const startDribble = (state: GameState, holder: PlayerBubble) => {
   holder.plannedAction = "dribble";
   holder.aiState = "DRIBBLE";
-  state.dribbleUntil = state.timePassed + 950 + Math.random() * 1050 + holder.player.overall * 7;
+  // Dribbling skill blends overall rating and pace, so elite carriers (Messi /
+  // Ronaldo types) keep the ball noticeably longer and drive at the defence,
+  // while lower-rated players release it much sooner.
+  const dribbleSkill = holder.player.overall * 0.7 + holder.player.pace * 0.3;
+  const skillBonus = clamp(dribbleSkill - 70, 0, 30) * 46; // 0 .. ~1380ms
+  state.dribbleUntil = state.timePassed + 780 + Math.random() * 680 + skillBonus;
   state.nextDecisionAt = state.dribbleUntil;
+};
+
+// Loft the ball into open space (used when a manual pass finds no team-mate).
+// The ball flies as an airborne loose ball so whichever side reaches it first
+// can collect it once it drops, rather than the ball freezing on the spot.
+const startAerialClearance = (state: GameState, holder: PlayerBubble, aimX: number, aimY: number) => {
+  const dx = aimX - holder.x;
+  const dy = aimY - holder.y;
+  const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+  const speed = clamp(5.5 + dist / 200, 5, 8);
+  state.ball.holderId = null;
+  state.ball.targetId = null;
+  state.ball.lastTouchId = holder.id;
+  state.ball.mode = "loose";
+  state.ball.vx = (dx / dist) * speed;
+  state.ball.vy = (dy / dist) * speed;
+  const frames = clamp(dist / Math.max(2, speed), 8, 60);
+  state.ball.vz = clamp((AIR_GRAVITY * frames) / 2, 3, 8.5);
+  state.ball.z = 7;
+  state.ball.curl = 0;
+  state.ball.spin = speed * 0.1 * (Math.random() < 0.5 ? 1 : -1);
+  holder.hasBall = false;
+  holder.aiState = "IDLE";
+  holder.plannedAction = null;
+  state.ballHeldUntil = state.timePassed + 2600;
+  state.nextDecisionAt = state.timePassed + 500;
 };
 
 const getSquad = (team: FootballTeam, selected?: FootballPlayer[]) =>
@@ -579,6 +637,17 @@ const opposingPlayers = (state: GameState, team: TeamSide) => (team === "home" ?
 
 const activeTeamPlayers = (state: GameState, team: TeamSide) =>
   teamPlayers(state, team).filter((player) => !player.redCard);
+
+// Team-mates (outfield, on the pitch) inside the ball carrier's circular pass
+// radar. Works from any player position, so it keeps counting while the carrier
+// dribbles or drifts. Excludes the carrier itself, the keeper and red cards.
+const teammatesInRadar = (state: GameState, holder: PlayerBubble) =>
+  activeTeamPlayers(state, holder.team).filter(
+    (p) =>
+      p.id !== holder.id &&
+      p.role !== "GK" &&
+      distance(holder.x, holder.y, p.x, p.y) <= PASS_RADAR_RADIUS
+  );
 
 // removed lerp (unused after support movement refactor)
 
@@ -822,7 +891,12 @@ const computeDribbleTarget = (state: GameState, player: PlayerBubble) => {
   const maxY = MARGIN + PITCH_HEIGHT - 50;
   const blocker = opponents.find((op) => {
     const ahead = (op.x - player.x) * dir;
-    return ahead > 0 && ahead < 95 && Math.abs(op.y - player.y) < 48;
+    // Higher-rated carriers treat only very tight defenders as true blockers,
+    // so they can knife through small gaps instead of always turning away.
+    const skill = player.player.overall;
+    const gapTol = clamp(58 - (skill - 70) * 0.8, 34, 58);
+    const aheadTol = clamp(105 - (skill - 70) * 0.7, 74, 105);
+    return ahead > 0 && ahead < aheadTol && Math.abs(op.y - player.y) < gapTol;
   });
   if (!blocker) {
     return {
@@ -904,7 +978,10 @@ const setBallToPlayer = (state: GameState, player: PlayerBubble) => {
   state.ball.x = player.x + (player.team === "home" ? PLAYER_RADIUS + 8 : -PLAYER_RADIUS - 8);
   state.ball.y = player.y;
   // GK releases immediately; outfield players hold briefly before deciding.
-  state.ballHeldUntil = state.timePassed + (player.role === "GK" ? 200 : 1800);
+  // Elite players hold the ball noticeably longer, so they keep possession and
+  // dictate play rather than being rushed into an early pass.
+  const outfieldHold = 1200 + clamp(player.player.overall - 70, 0, 30) * 40; // 1200 .. 2400ms
+  state.ballHeldUntil = state.timePassed + (player.role === "GK" ? 200 : outfieldHold);
   state.nextDecisionAt = state.timePassed + (player.role === "GK" ? 80 : 140);
   resetPlayerAI(player);
 };
@@ -1105,6 +1182,9 @@ const createInitialState = (
     goalLineEscape: null,
     penalty: null,
     shootout: null,
+    halfTimeTriggered: false,
+    secondHalf: false,
+    halfTimeSwitchAt: null,
   };
   // Place the starter at center circle for kickoff, ball at center.
   starter.x = MARGIN + PITCH_WIDTH / 2 - 12;
@@ -1225,6 +1305,8 @@ export const FootballArena: React.FC<Props> = ({
   const [matchState, setMatchState] = useState(gameStateRef.current);
   const [shootoutOptIn, setShootoutOptIn] = useState(false);
   const currentHolder = findPlayer(matchState, matchState.ball.holderId);
+  // Live count of team-mates inside the carrier's pass radar (for the panel).
+  const radarTeammateCount = currentHolder ? teammatesInRadar(matchState, currentHolder).length : 0;
 
   useEffect(() => {
     gameStateRef.current = createInitialState(homeTeam, awayTeam, homeSquad, awaySquad, homeFormation, awayFormation);
@@ -1633,6 +1715,18 @@ export const FootballArena: React.FC<Props> = ({
     state.ball.vx *= state.ball.mode === "shot" || state.ball.mode === "penalty" ? 0.980 : 0.970;
     state.ball.vy *= state.ball.mode === "shot" || state.ball.mode === "penalty" ? 0.980 : 0.970;
 
+    // A shot that has run out of pace (missed everything and slowed down, e.g.
+    // a "kick goal" from distance) becomes a normal loose ball so any outfield
+    // player can chase it down instead of it floating uncollectable in "shot"
+    // mode (which only a keeper is allowed to gather).
+    if (
+      state.ball.mode === "shot" &&
+      state.ball.z <= 2 &&
+      Math.hypot(state.ball.vx, state.ball.vy) < 2.2
+    ) {
+      state.ball.mode = "loose";
+    }
+
     // Spin the visual pattern; spin bleeds off but is topped up by travel speed.
     state.ball.rotation += state.ball.spin + speed * 0.03;
     state.ball.spin *= 0.98;
@@ -1892,6 +1986,17 @@ export const FootballArena: React.FC<Props> = ({
     setBallToPlayer(state, receiver);
     receiver.x = clamp(state.ball.x, MARGIN + 20, MARGIN + PITCH_WIDTH - 20);
     receiver.y = clamp(state.ball.y, MARGIN + 6, MARGIN + PITCH_HEIGHT - 6);
+    // Brief pause so the thrower settles before play restarts.
+    const throwDelay = 1800;
+    state.restartPauseUntil = state.timePassed + throwDelay;
+    state.ballHeldUntil = state.restartPauseUntil + 400;
+    state.nextDecisionAt = state.restartPauseUntil + 250;
+    state.slideFlash = {
+      text: `THROW-IN - ${team === "home" ? homeTeam.shortCode : awayTeam.shortCode}`,
+      color: "#b0bec5",
+      until: state.timePassed + 1800,
+      duration: 1800,
+    };
   };
 
   const startGoalKick = (state: GameState, team: TeamSide) => {
@@ -1962,6 +2067,13 @@ export const FootballArena: React.FC<Props> = ({
     state.ballHeldUntil = state.timePassed + restartDelay + 350;
     state.restartPauseUntil = state.timePassed + restartDelay;
     state.nextDecisionAt = state.restartPauseUntil + 250;
+    // Sliding caption announcing the goal kick (same style as corners).
+    state.slideFlash = {
+      text: `GOAL KICK - ${team === "home" ? homeTeam.shortCode : awayTeam.shortCode}`,
+      color: "#81c784",
+      until: state.timePassed + 2200,
+      duration: 2200,
+    };
   };
 
   const startCorner = (state: GameState, team: TeamSide) => {
@@ -2023,8 +2135,19 @@ export const FootballArena: React.FC<Props> = ({
     // Corner taker at corner flag
     place(taker, team === "home" ? RIGHT_GOAL_X - 12 : LEFT_GOAL_X + 12, cornerY);
     setBallToPlayer(state, taker);
-    state.ballHeldUntil = state.timePassed + 1200;
-    state.nextDecisionAt = state.timePassed + 900;
+    // Freeze play for ~2.5s so everyone settles into the box before the corner
+    // is taken (mirrors the goal-kick restart pause).
+    const cornerDelay = 2500;
+    state.restartPauseUntil = state.timePassed + cornerDelay;
+    state.ballHeldUntil = state.restartPauseUntil + 400;
+    state.nextDecisionAt = state.restartPauseUntil + 250;
+    // Sliding caption announcing the corner (same style as goals / penalties).
+    state.slideFlash = {
+      text: `CORNER KICK - ${team === "home" ? homeTeam.shortCode : awayTeam.shortCode}`,
+      color: "#4fc3f7",
+      until: state.timePassed + 2200,
+      duration: 2200,
+    };
   };
 
   const resolveTouches = (state: GameState) => {
@@ -2392,7 +2515,8 @@ export const FootballArena: React.FC<Props> = ({
     state.slideFlash = {
       text: `GOAL ${teamName} - ${scorer.player.name}`,
       color: scoringTeam === "home" ? homeTeam.primaryColor : awayTeam.primaryColor,
-      until: state.timePassed + 2000,
+      until: state.timePassed + 2400,
+      duration: 2400,
     };
     
     // Log goal to commentary system
@@ -2438,7 +2562,8 @@ export const FootballArena: React.FC<Props> = ({
     state.slideFlash = {
       text: `${card === "yellow" ? "YELLOW" : "RED"} CARD - ${holder.player.name}`,
       color: card === "yellow" ? "#ffd54f" : "#ff5252",
-      until: state.timePassed + 1500,
+      until: state.timePassed + 2400,
+      duration: 2400,
     };
 
     if (holder.redCard) {
@@ -2451,6 +2576,70 @@ export const FootballArena: React.FC<Props> = ({
       state.nextDecisionAt = state.timePassed + 900;
     }
 
+    refreshMatchState();
+  };
+
+  // Manual "PASS" control: the current ball carrier plays an aerial ball to the
+  // best teammate. Preference goes to a team-mate ahead of the carrier (toward
+  // the opponent goal); if nobody is ahead (e.g. striker pinned on the goal
+  // line) the ball is lofted back to the nearest team-mate behind instead.
+  const passToNearestTeammate = () => {
+    const state = gameStateRef.current;
+    if (state.matchEnded || state.penalty || state.shootout?.active) return;
+    const holder = findPlayer(state, state.ball.holderId);
+    if (!holder || holder.redCard) return;
+
+    const direction = holder.team === "home" ? 1 : -1;
+    const nearestOf = (list: PlayerBubble[]) =>
+      list.reduce((best, p) =>
+        distance(holder.x, holder.y, p.x, p.y) < distance(holder.x, holder.y, best.x, best.y)
+          ? p
+          : best
+      );
+
+    // 1) Scan the circular radar around the carrier for team-mates.
+    const inRadar = teammatesInRadar(state, holder);
+
+    let target: PlayerBubble | null = null;
+    if (inRadar.length) {
+      // Prefer a team-mate ahead (toward the opponent goal); otherwise the
+      // nearest one behind so a pinned striker can still lay it off.
+      const ahead = inRadar.filter((p) => (p.x - holder.x) * direction > 15);
+      target = ahead.length ? nearestOf(ahead) : nearestOf(inRadar);
+    } else {
+      // 2) Radar empty: fall back to the nearest team-mate anywhere on the
+      // pitch so the pass button always does something useful.
+      const allMates = activeTeamPlayers(state, holder.team).filter(
+        (p) => p.id !== holder.id && p.role !== "GK"
+      );
+      if (allMates.length) target = nearestOf(allMates);
+    }
+
+    state.goalLineEscape = null;
+
+    if (target) {
+      startPass(state, holder, target, true); // always aerial
+    } else {
+      // 3) No team-mate at all (extreme edge case): loft the ball into space
+      // ahead so possession is at least contested rather than frozen.
+      const clearX = clamp(holder.x + direction * 220, MARGIN + 40, MARGIN + PITCH_WIDTH - 40);
+      const clearY = clamp(holder.y + (Math.random() - 0.5) * 160, MARGIN + 40, MARGIN + PITCH_HEIGHT - 40);
+      startAerialClearance(state, holder, clearX, clearY);
+    }
+    refreshMatchState();
+  };
+
+  // Manual "KICK GOAL" control: the current carrier immediately shoots at goal,
+  // no matter where they are. The outcome is left to the normal shot/keeper
+  // physics -- it just guarantees the striker actually pulls the trigger.
+  const kickAtGoal = () => {
+    const state = gameStateRef.current;
+    if (state.matchEnded || state.penalty || state.shootout?.active) return;
+    const holder = findPlayer(state, state.ball.holderId);
+    if (!holder || holder.redCard) return;
+
+    state.goalLineEscape = null;
+    startShot(state, holder);
     refreshMatchState();
   };
 
@@ -2488,6 +2677,13 @@ export const FootballArena: React.FC<Props> = ({
     state.penaltyBanner = {
       text: `PENALTY KICK - ${countryName}`,
       until: state.timePassed + 2600,
+    };
+    // Broadcast-style sliding caption shown over the penalty view.
+    state.slideFlash = {
+      text: `PENALTY - ${penaltyTeam === "home" ? homeTeam.shortCode : awayTeam.shortCode}`,
+      color: "#ff5252",
+      until: state.timePassed + 2600,
+      duration: 2600,
     };
     state.goalFlash = null;
 
@@ -2833,8 +3029,53 @@ export const FootballArena: React.FC<Props> = ({
     }
 
     // Keep one clock moving for restart and shootout phase timers. Possession
-    // stats only accrue during normal play.
-    state.timePassed += deltaMs;
+    // stats only accrue during normal play. Advance the clock slightly faster
+    // than real-time to make the match feel snappier.
+    const prevTime = state.timePassed;
+    state.timePassed += deltaMs * CLOCK_SPEED;
+
+    // HALF-TIME: when the match clock crosses the halfway mark, freeze play and
+    // show a "HALF TIME" banner, then flip which end each team is rendered at
+    // (a purely visual swap) and restart from the centre spot for the 2nd half.
+    // The simulation itself is untouched -- home still attacks "right"
+    // internally -- so none of the AI / goal / penalty logic can be thrown off.
+    const halfMark = MATCH_DURATION / 2;
+    if (
+      !state.halfTimeTriggered &&
+      prevTime < halfMark &&
+      state.timePassed >= halfMark &&
+      !state.penalty &&
+      !state.shootout
+    ) {
+      state.halfTimeTriggered = true;
+      state.slideFlash = {
+        text: "HALF TIME",
+        color: "#ffd54f",
+        until: state.timePassed + 3200,
+        duration: 3200,
+      };
+      // Freeze all movement during the interval.
+      [...state.homePlayers, ...state.awayPlayers].forEach((p) => {
+        p.vx = 0;
+        p.vy = 0;
+        p.hasBall = false;
+      });
+      state.ball.mode = "loose";
+      state.ball.vx = 0;
+      state.ball.vy = 0;
+      state.restartPauseUntil = state.timePassed + 3600;
+      state.nextDecisionAt = state.restartPauseUntil + 300;
+      // Apply the visual switch + second-half kickoff midway through the pause.
+      state.halfTimeSwitchAt = state.timePassed + 1600;
+    }
+
+    if (state.halfTimeSwitchAt !== null && state.timePassed >= state.halfTimeSwitchAt) {
+      state.halfTimeSwitchAt = null;
+      state.secondHalf = true;
+      // The side that did not kick off the first half restarts the second.
+      resetAfterGoal(state, "away");
+    }
+
     if (!state.shootout) {
       if (state.possession === "home") state.homePossessionTicks += 1;
       else state.awayPossessionTicks += 1;
@@ -3045,6 +3286,22 @@ export const FootballArena: React.FC<Props> = ({
     const fill = bubble.team === "home" ? team.primaryColor : team.primaryColor;
     const outline = bubble.team === "home" ? team.secondaryColor : team.accentColor || team.secondaryColor;
 
+    // During the mirrored second half, labels/numbers must be counter-flipped
+    // so text stays readable while the pitch itself is drawn reversed.
+    const flipText = gameStateRef.current.secondHalf;
+    const drawUpright = (render: () => void, cx: number, cy: number) => {
+      if (!flipText) {
+        render();
+        return;
+      }
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(-1, 1);
+      ctx.translate(-cx, -cy);
+      render();
+      ctx.restore();
+    };
+
     ctx.save();
     ctx.globalAlpha = bubble.redCard ? 0.38 : 1;
 
@@ -3058,7 +3315,11 @@ export const FootballArena: React.FC<Props> = ({
     ctx.roundRect(bubble.x - nameWidth / 2, bubble.y - PLAYER_RADIUS - 26, nameWidth, 17, 5);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(displayName, bubble.x, bubble.y - PLAYER_RADIUS - 17);
+    drawUpright(
+      () => ctx.fillText(displayName, bubble.x, bubble.y - PLAYER_RADIUS - 17),
+      bubble.x,
+      bubble.y - PLAYER_RADIUS - 17
+    );
 
     ctx.shadowColor = isHolding ? "#fff176" : "rgba(0,0,0,0.35)";
     ctx.shadowBlur = isHolding ? 16 : 5;
@@ -3120,8 +3381,14 @@ export const FootballArena: React.FC<Props> = ({
     ctx.font = "700 12px Arial";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.strokeText(String(bubble.player.jersey), bubble.x, bubble.y);
-    ctx.fillText(String(bubble.player.jersey), bubble.x, bubble.y);
+    drawUpright(
+      () => {
+        ctx.strokeText(String(bubble.player.jersey), bubble.x, bubble.y);
+        ctx.fillText(String(bubble.player.jersey), bubble.x, bubble.y);
+      },
+      bubble.x,
+      bubble.y
+    );
 
     if (isHolding) {
       ctx.beginPath();
@@ -3392,46 +3659,94 @@ export const FootballArena: React.FC<Props> = ({
     if (!rf) return;
     const remaining = rf.until - state.timePassed;
     const progress = clamp(1 - remaining / SHOOTOUT_RESULT_MS, 0, 1);
+    const color = rf.goal ? "#69f0ae" : "#ff8a80";
+    drawBroadcastCaption(ctx, rf.text, color, progress);
+  };
+
+  // Shared broadcast-style caption used by goals/penalties/cards and shootout
+  // results. The font size is fitted to the canvas width so long captions
+  // (e.g. "CORNER KICK - COUNTRY") always stay fully on screen.
+  const drawBroadcastCaption = (
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    color: string,
+    progress: number
+  ) => {
     const y = CANVAS_HEIGHT / 2;
-    // Slide from off-screen right to off-screen left.
-    const x = CANVAS_WIDTH + 200 - progress * (CANVAS_WIDTH + 400);
+    const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+    const easeIn = (t: number) => t * t * t;
+    let centerX: number;
+    if (progress < 0.24) {
+      centerX = CANVAS_WIDTH + 380 - easeOut(progress / 0.24) * (CANVAS_WIDTH / 2 + 380);
+    } else if (progress > 0.76) {
+      centerX = CANVAS_WIDTH / 2 - easeIn((progress - 0.76) / 0.24) * (CANVAS_WIDTH / 2 + 380);
+    } else {
+      centerX = CANVAS_WIDTH / 2;
+    }
+    const pop = 1 + 0.045 * Math.sin(clamp((progress - 0.1) / 0.8, 0, 1) * Math.PI);
+
+    // Fit the font so the whole caption (plus padding) stays inside the canvas.
+    const maxTextW = CANVAS_WIDTH - 220;
+    let fontSize = 58;
+    ctx.font = `900 ${fontSize}px Arial`;
+    let textW = ctx.measureText(text).width;
+    if (textW > maxTextW) {
+      fontSize = Math.max(30, Math.floor((fontSize * maxTextW) / textW));
+      ctx.font = `900 ${fontSize}px Arial`;
+      textW = ctx.measureText(text).width;
+    }
+
+    const bandH = fontSize + 46;
+    const bandW = Math.min(CANVAS_WIDTH - 20, textW + 150);
+
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "900 90px Arial";
-    ctx.fillStyle = rf.goal ? "#69f0ae" : "#ff8a80";
-    ctx.shadowColor = "rgba(0,0,0,0.6)";
-    ctx.shadowBlur = 16;
-    ctx.fillText(rf.text, x, y);
+    ctx.translate(centerX, y);
+    ctx.scale(pop, pop);
+
+    const bandGrad = ctx.createLinearGradient(-bandW / 2, 0, bandW / 2, 0);
+    bandGrad.addColorStop(0, "rgba(4,10,20,0)");
+    bandGrad.addColorStop(0.12, "rgba(4,10,20,0.9)");
+    bandGrad.addColorStop(0.88, "rgba(4,10,20,0.9)");
+    bandGrad.addColorStop(1, "rgba(4,10,20,0)");
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(-bandW / 2, -bandH / 2, bandW, bandH);
+
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.92;
+    ctx.fillRect(-bandW * 0.4, -bandH / 2, bandW * 0.8, 4);
+    ctx.fillRect(-bandW * 0.4, bandH / 2 - 4, bandW * 0.8, 4);
+    ctx.globalAlpha = 1;
+
+    const tg = ctx.createLinearGradient(0, -fontSize / 2, 0, fontSize / 2);
+    tg.addColorStop(0, "#ffffff");
+    tg.addColorStop(0.5, color);
+    tg.addColorStop(1, "#ffffff");
+    ctx.font = `900 ${fontSize}px Arial`;
+    ctx.fillStyle = tg;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 22;
+    ctx.fillText(text, 0, 3);
     ctx.restore();
   };
 
-  // Sliding text for goals, penalties, and cards (slides across screen like shootout results)
+  // Sliding text for goals, penalties, and cards (broadcast-style caption that
+  // sweeps in from the right, holds in the centre, then sweeps out to the left).
   const drawSlideFlash = (ctx: CanvasRenderingContext2D) => {
     const state = gameStateRef.current;
-    if (!state.slideFlash) return;
-    
-    const remaining = state.slideFlash.until - state.timePassed;
+    const flash = state.slideFlash;
+    if (!flash) return;
+
+    const remaining = flash.until - state.timePassed;
     if (remaining <= 0) {
       state.slideFlash = null;
       return;
     }
-    
-    const duration = 2000; // 2 seconds
+
+    const duration = flash.duration ?? 2000;
     const progress = clamp(1 - remaining / duration, 0, 1);
-    const y = CANVAS_HEIGHT / 2;
-    // Slide from off-screen right to off-screen left
-    const x = CANVAS_WIDTH + 200 - progress * (CANVAS_WIDTH + 400);
-    
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "900 90px Arial";
-    ctx.fillStyle = state.slideFlash.color;
-    ctx.shadowColor = "rgba(0,0,0,0.6)";
-    ctx.shadowBlur = 16;
-    ctx.fillText(state.slideFlash.text, x, y);
-    ctx.restore();
+    drawBroadcastCaption(ctx, flash.text, flash.color, progress);
   };
 
   const drawIntroOverlay = (ctx: CanvasRenderingContext2D) => {
@@ -3442,97 +3757,379 @@ export const FootballArena: React.FC<Props> = ({
     const duration = intro.phase === "card" ? INTRO_CARD_MS : INTRO_SQUAD_MS;
     const progress = clamp(intro.phaseTimeMs / duration, 0, 1);
     const eased = progress < 0.5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-    const panelW = 640;
-    const panelH = 360;
+    const panelW = 820;
+    const panelH = 500;
     const panelX = (CANVAS_WIDTH - panelW) / 2;
-    const panelY = (CANVAS_HEIGHT - panelH) / 2 - 16;
-    const rise = (1 - eased) * 28;
+    const panelY = (CANVAS_HEIGHT - panelH) / 2 - 8;
+    const rise = (1 - eased) * 24;
+    const floatOffset = Math.sin(state.timePassed / 220) * 6;
+    const centerX = CANVAS_WIDTH / 2;
 
     ctx.save();
-    ctx.fillStyle = "rgba(3,9,18,0.92)";
+    ctx.fillStyle = "rgba(2,7,14,0.96)";
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    const glow = ctx.createRadialGradient(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 30, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 380);
-    glow.addColorStop(0, "rgba(255,213,79,0.24)");
-    glow.addColorStop(0.6, "rgba(47,125,255,0.12)");
+    const glow = ctx.createRadialGradient(centerX, CANVAS_HEIGHT / 2, 20, centerX, CANVAS_HEIGHT / 2, 500);
+    glow.addColorStop(0, "rgba(255,213,79,0.28)");
+    glow.addColorStop(0.45, "rgba(74,117,255,0.16)");
     glow.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     ctx.save();
-    ctx.translate(panelX + panelW / 2, panelY + panelH / 2 + rise);
-    ctx.scale(0.94 + eased * 0.08, 0.92 + eased * 0.08);
-    ctx.translate(-(panelX + panelW / 2), -(panelY + panelH / 2 + rise));
-    ctx.shadowColor = "rgba(0,0,0,0.6)";
-    ctx.shadowBlur = 38;
-    ctx.fillStyle = "rgba(7,14,25,0.96)";
+    ctx.translate(panelX + panelW / 2, panelY + panelH / 2 + rise + floatOffset);
+    ctx.scale(0.96 + eased * 0.04, 0.96 + eased * 0.04);
+    ctx.translate(-(panelX + panelW / 2), -(panelY + panelH / 2 + rise + floatOffset));
+
+    ctx.shadowColor = "rgba(0,0,0,0.74)";
+    ctx.shadowBlur = 42;
+    ctx.fillStyle = "rgba(6,12,22,0.98)";
     ctx.beginPath();
-    ctx.roundRect(panelX, panelY, panelW, panelH, 26);
+    ctx.roundRect(panelX, panelY, panelW, panelH, 32);
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = "rgba(255,255,255,0.15)";
-    ctx.lineWidth = 2;
+
+    const borderGradient = ctx.createLinearGradient(panelX, panelY, panelX + panelW, panelY + panelH);
+    borderGradient.addColorStop(0, "rgba(255,255,255,0.26)");
+    borderGradient.addColorStop(0.5, "rgba(255,213,79,0.3)");
+    borderGradient.addColorStop(1, "rgba(255,255,255,0.16)");
+    ctx.strokeStyle = borderGradient;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 32);
     ctx.stroke();
 
     const sheen = ctx.createLinearGradient(panelX, panelY, panelX + panelW, panelY + panelH);
-    sheen.addColorStop(0, "rgba(255,255,255,0.16)");
-    sheen.addColorStop(0.25, "rgba(255,255,255,0.03)");
+    sheen.addColorStop(0, "rgba(255,255,255,0.2)");
+    sheen.addColorStop(0.35, "rgba(255,255,255,0.06)");
     sheen.addColorStop(1, "rgba(255,255,255,0.08)");
     ctx.fillStyle = sheen;
     ctx.beginPath();
-    ctx.roundRect(panelX, panelY, panelW, panelH, 26);
+    ctx.roundRect(panelX, panelY, panelW, panelH, 32);
     ctx.fill();
+
+    ctx.fillStyle = "rgba(255,213,79,0.16)";
+    ctx.fillRect(panelX + 18, panelY + 18, panelW - 36, 10);
+    ctx.fillRect(panelX + 18, panelY + panelH - 28, panelW - 36, 10);
     ctx.restore();
 
-    ctx.globalAlpha = 0.82 + 0.18 * eased;
+    ctx.globalAlpha = 0.92 + 0.08 * eased;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
     if (intro.phase === "card") {
+      // 3D "team vs team" presentation: two glossy colour-plates flanking a
+      // gold VS medallion, with an animated shine sweeping across the card.
+      const midY = panelY + panelH / 2 + 6;
+      const plateW = (panelW - 150) / 2;
+      const plateH = 300;
+      const plateY = midY - plateH / 2;
+      const leftPlateX = panelX + 40;
+      const rightPlateX = panelX + panelW - 40 - plateW;
+      const shine = (state.timePassed / 1100) % 1;
+
+      // Stadium spotlight streaks fanning down behind the plates.
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(panelX + 12, panelY + 12, panelW - 24, panelH - 24, 26);
+      ctx.clip();
+      for (let i = 0; i < 7; i += 1) {
+        const beamX = panelX + (panelW / 6) * i + Math.sin(state.timePassed / 900 + i) * 12;
+        const beam = ctx.createLinearGradient(beamX, panelY, beamX + 60, panelY + panelH);
+        beam.addColorStop(0, "rgba(255,255,255,0.10)");
+        beam.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(beamX, panelY);
+        ctx.lineTo(beamX + 40, panelY);
+        ctx.lineTo(beamX + 120, panelY + panelH);
+        ctx.lineTo(beamX + 20, panelY + panelH);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const drawTeamPlate = (baseX: number, t: FootballTeam, side: -1 | 1) => {
+        const slide = (1 - eased) * 150 * side; // slide in from the outer edge
+        const x = baseX + slide;
+        const cx = x + plateW / 2;
+        const cy = plateY + plateH / 2;
+
+        ctx.save();
+        ctx.globalAlpha = eased;
+
+        // Team-coloured glow pooled behind the plate.
+        const glowGrad = ctx.createRadialGradient(cx, cy, 20, cx, cy, plateW * 0.95);
+        glowGrad.addColorStop(0, shadeColor(t.primaryColor, 20));
+        glowGrad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = eased * 0.55;
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, plateW * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = eased;
+
+        // Angle the panel inward like a real broadcast VS billboard.
+        ctx.translate(cx, cy);
+        ctx.transform(1, side * 0.05, 0, 1, 0, 0);
+        ctx.translate(-cx, -cy);
+
+        // Reflection of the panel on a glossy floor beneath it.
+        ctx.save();
+        ctx.globalAlpha = eased * 0.18;
+        ctx.translate(0, plateY + plateH + (plateY + plateH));
+        ctx.scale(1, -1);
+        const refl = ctx.createLinearGradient(x, plateY, x, plateY + plateH);
+        refl.addColorStop(0, shadeColor(t.primaryColor, -20));
+        refl.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = refl;
+        ctx.beginPath();
+        ctx.roundRect(x, plateY, plateW, plateH * 0.7, 22);
+        ctx.fill();
+        ctx.restore();
+
+        const grad = ctx.createLinearGradient(x, plateY, x, plateY + plateH);
+        grad.addColorStop(0, shadeColor(t.primaryColor, 16));
+        grad.addColorStop(1, shadeColor(t.primaryColor, -46));
+        ctx.shadowColor = "rgba(0,0,0,0.55)";
+        ctx.shadowBlur = 30;
+        ctx.shadowOffsetY = 10;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(x, plateY, plateW, plateH, 22);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        const gloss = ctx.createLinearGradient(x, plateY, x, plateY + plateH * 0.5);
+        gloss.addColorStop(0, "rgba(255,255,255,0.34)");
+        gloss.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = gloss;
+        ctx.beginPath();
+        ctx.roundRect(x, plateY, plateW, plateH, 22);
+        ctx.fill();
+
+        // Inner bevel ring for depth.
+        ctx.strokeStyle = "rgba(255,255,255,0.28)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(x + 6, plateY + 6, plateW - 12, plateH - 12, 18);
+        ctx.stroke();
+
+        ctx.strokeStyle = t.secondaryColor || "rgba(255,255,255,0.42)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(x, plateY, plateW, plateH, 22);
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "900 96px Arial";
+        ctx.shadowColor = "rgba(0,0,0,0.4)";
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(t.flag, cx, plateY + 96);
+        ctx.shadowBlur = 0;
+
+        ctx.font = "900 58px Arial";
+        ctx.fillStyle = "rgba(0,0,0,0.4)";
+        ctx.fillText(t.shortCode, cx + 2, plateY + 198 + 2);
+        const codeGrad = ctx.createLinearGradient(cx, plateY + 170, cx, plateY + 226);
+        codeGrad.addColorStop(0, "#ffffff");
+        codeGrad.addColorStop(1, "#dfe7f5");
+        ctx.fillStyle = codeGrad;
+        ctx.fillText(t.shortCode, cx, plateY + 198);
+
+        // Name plate strip along the bottom.
+        ctx.fillStyle = "rgba(0,0,0,0.32)";
+        ctx.beginPath();
+        ctx.roundRect(x + 16, plateY + plateH - 52, plateW - 32, 34, 10);
+        ctx.fill();
+        ctx.font = "800 17px Arial";
+        ctx.fillStyle = "rgba(255,255,255,0.95)";
+        ctx.fillText(t.name.toUpperCase(), cx, plateY + plateH - 35);
+        ctx.restore();
+      };
+
+      drawTeamPlate(leftPlateX, homeTeam, -1);
+      drawTeamPlate(rightPlateX, awayTeam, 1);
+
+      // Central gold "VS" medallion.
+      ctx.save();
+      const medR = 58;
+      ctx.shadowColor = "rgba(0,0,0,0.55)";
+      ctx.shadowBlur = 24;
+      const mg = ctx.createRadialGradient(centerX - 14, midY - 16, 8, centerX, midY, medR);
+      mg.addColorStop(0, "#fff7d6");
+      mg.addColorStop(0.55, "#ffd54f");
+      mg.addColorStop(1, "#b8860b");
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(centerX, midY, medR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.arc(centerX, midY, medR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "900 50px Arial";
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.fillText("VS", centerX + 2, midY + 3);
+      ctx.fillStyle = "#3a2a00";
+      ctx.fillText("VS", centerX, midY);
+      ctx.restore();
+
+      // Title + subtitle.
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "900 30px Arial";
       ctx.fillStyle = "#ffd54f";
-      ctx.font = "900 26px Arial";
-      ctx.fillText("KICK-OFF PRESENTATION", CANVAS_WIDTH / 2, panelY + 74);
-      ctx.font = "900 76px Arial";
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(`${homeTeam.flag} ${homeTeam.shortCode}`, CANVAS_WIDTH / 2 - 150, panelY + 176);
-      ctx.fillStyle = "#ffd54f";
-      ctx.fillText("VS", CANVAS_WIDTH / 2, panelY + 176);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(`${awayTeam.shortCode} ${awayTeam.flag}`, CANVAS_WIDTH / 2 + 150, panelY + 176);
-      ctx.font = "800 24px Arial";
-      ctx.fillStyle = "rgba(255,255,255,0.88)";
-      ctx.fillText(`${homeTeam.name} • ${awayTeam.name}`, CANVAS_WIDTH / 2, panelY + 228);
-      ctx.font = "700 18px Arial";
-      ctx.fillStyle = "rgba(255,255,255,0.72)";
-      ctx.fillText("A new contest is about to unfold", CANVAS_WIDTH / 2, panelY + 274);
+      ctx.fillText("MATCH DAY", centerX, panelY + 54);
+      ctx.font = "700 16px Arial";
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.fillText("Kick-off", centerX, panelY + panelH - 28);
+
+      // Animated shine sweep across the whole card.
+      const sweepX = panelX + shine * (panelW + 240) - 120;
+      const sweep = ctx.createLinearGradient(sweepX - 70, 0, sweepX + 70, 0);
+      sweep.addColorStop(0, "rgba(255,255,255,0)");
+      sweep.addColorStop(0.5, "rgba(255,255,255,0.13)");
+      sweep.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = sweep;
+      ctx.beginPath();
+      ctx.roundRect(panelX, panelY, panelW, panelH, 32);
+      ctx.fill();
     } else {
       const squad = intro.phase === "home" ? (homeSquad?.length ? homeSquad : homeTeam.players) : (awaySquad?.length ? awaySquad : awayTeam.players);
       const team = intro.phase === "home" ? homeTeam : awayTeam;
-      const title = intro.phase === "home" ? "HOME SQUAD" : "AWAY SQUAD";
-      ctx.fillStyle = "#ffd54f";
-      ctx.font = "900 26px Arial";
-      ctx.fillText(title, CANVAS_WIDTH / 2, panelY + 70);
-      ctx.font = "900 34px Arial";
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(`${team.flag} ${team.name}`, CANVAS_WIDTH / 2, panelY + 116);
-
-      ctx.font = "700 18px Arial";
-      ctx.fillStyle = "rgba(255,255,255,0.84)";
-      ctx.fillText("Starting XI", CANVAS_WIDTH / 2, panelY + 150);
-
+      
       const entries = squad.slice(0, 11);
-      const columns = 2;
-      const rowHeight = 24;
-      const startX = CANVAS_WIDTH / 2 - 190;
-      const startY = panelY + 182;
+      const innerX = panelX + 44;
+      // Reserve a larger header bar so the country name sits inside it
+      const headerH = 64;
+      const innerY = panelY + 34 + headerH + 12; // header + gap
+      const innerW = panelW - 88;
+      const innerH = panelH - (headerH + 68);
+      const cardW = 332;
+      const cardH = 40;
+      const gapX = 20;
+      const gapY = 12;
+      const leftX = centerX - cardW - gapX / 2;
+      const rowCount = Math.ceil(entries.length / 2);
+
+      // Header bar in the team's colours with a "STARTING XI" subtitle.
+      const hg = ctx.createLinearGradient(panelX + 30, panelY + 34, panelX + panelW - 30, panelY + 34);
+      hg.addColorStop(0, shadeColor(team.primaryColor, -8));
+      hg.addColorStop(1, shadeColor(team.primaryColor, -46));
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.4)";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.roundRect(panelX + 30, panelY + 34, panelW - 60, headerH, 20);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = team.secondaryColor || "rgba(255,255,255,0.4)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(panelX + 30, panelY + 34, panelW - 60, headerH, 20);
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 27px Arial";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${team.flag} ${team.name.toUpperCase()}`, centerX, panelY + 34 + headerH / 2 - 9);
+      ctx.font = "800 12px Arial";
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.fillText("STARTING XI", centerX, panelY + 34 + headerH / 2 + 16);
+
+      // Panel background (roster container)
+      ctx.fillStyle = "rgba(10,20,34,0.97)";
+      ctx.beginPath();
+      ctx.roundRect(innerX, innerY, innerW, innerH, 24);
+      ctx.fill();
+      ctx.strokeStyle = `${team.primaryColor}55`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const rosterHeight = Math.max(220, rowCount * (cardH + gapY) - gapY);
+      const rosterTop = Math.min(panelY + 176, panelY + panelH - 90 - rosterHeight);
+
       entries.forEach((player, index) => {
-        const col = index % columns;
-        const row = Math.floor(index / columns);
-        const x = startX + col * 220;
-        const y = startY + row * rowHeight;
-        ctx.fillStyle = index === 0 ? "#8ce99a" : "rgba(255,255,255,0.88)";
-        ctx.font = "700 16px Arial";
-        ctx.fillText(`${player.jersey}. ${player.name}`, x, y);
+        const col = index % 2;
+        const row = Math.floor(index / 2);
+        // Staggered broadcast reveal: tiles slide in one after another.
+        const revealAt = 0.12 + index * 0.05;
+        const local = clamp((progress - revealAt) / 0.22, 0, 1);
+        const localEase = 1 - Math.pow(1 - local, 3);
+        if (local <= 0) return;
+        const x = leftX + col * (cardW + gapX) + (1 - localEase) * (col === 0 ? -40 : 40);
+        const y = rosterTop + row * (cardH + gapY);
+        const isCaptain = index === 0;
+        const accent = isCaptain ? "#ffd54f" : team.primaryColor;
+
+        ctx.save();
+        ctx.globalAlpha = localEase;
+
+        // Tile body with a soft team-tinted gradient and drop shadow.
+        const tileGrad = ctx.createLinearGradient(x, y, x, y + cardH);
+        tileGrad.addColorStop(0, "rgba(255,255,255,0.12)");
+        tileGrad.addColorStop(1, "rgba(255,255,255,0.04)");
+        ctx.shadowColor = "rgba(0,0,0,0.4)";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+        ctx.fillStyle = tileGrad;
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 12);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // Left colour spine.
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.roundRect(x, y, 5, cardH, 3);
+        ctx.fill();
+
+        ctx.strokeStyle = isCaptain ? "rgba(255,213,79,0.7)" : "rgba(255,255,255,0.14)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 12);
+        ctx.stroke();
+
+        // Team-coloured jersey badge with the shirt number.
+        const badgeGrad = ctx.createLinearGradient(x + 14, y + 6, x + 14, y + cardH - 6);
+        badgeGrad.addColorStop(0, shadeColor(accent, 18));
+        badgeGrad.addColorStop(1, shadeColor(accent, -30));
+        ctx.fillStyle = badgeGrad;
+        ctx.beginPath();
+        ctx.arc(x + 26, y + cardH / 2, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.55)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 13px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(player.jersey), x + 26, y + cardH / 2);
+
+        // Player name.
+        ctx.textAlign = "left";
+        ctx.fillStyle = isCaptain ? "#ffe082" : "#ffffff";
+        ctx.font = "700 15px Arial";
+        const name = player.name.length > 22 ? player.name.slice(0, 20) + "…" : player.name;
+        ctx.fillText(name, x + 50, y + cardH / 2);
+
+        // Position tag + captain armband.
+        ctx.textAlign = "right";
+        ctx.font = "800 11px Arial";
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        ctx.fillText(isCaptain ? "© " + player.position : player.position, x + cardW - 14, y + cardH / 2);
+        ctx.restore();
       });
     }
 
@@ -3578,14 +4175,17 @@ export const FootballArena: React.FC<Props> = ({
     so: NonNullable<GameState["shootout"]>
   ) => {
     const winnerTeam = so.winner === "home" ? homeTeam : awayTeam;
+    // Align final shootout card to the pitch centre rather than full-canvas centre
+    const pitchCenterX = MARGIN + PITCH_WIDTH / 2;
+    const pitchCenterY = PITCH_OFFSET_Y + MARGIN + PITCH_HEIGHT / 2;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#ffd54f";
     ctx.font = "900 50px Arial";
-    ctx.fillText(`${winnerTeam.flag} ${winnerTeam.name} WIN`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 70);
+    ctx.fillText(`${winnerTeam.flag} ${winnerTeam.name} WIN`, pitchCenterX, pitchCenterY - 70);
     ctx.fillStyle = "#ffffff";
     ctx.font = "800 30px Arial";
-    ctx.fillText(`${so.homeScore} - ${so.awayScore} on penalties`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 10);
+    ctx.fillText(`${so.homeScore} - ${so.awayScore} on penalties`, pitchCenterX, pitchCenterY - 10);
     drawShootoutScoreboard(ctx, so);
   };
 
@@ -3628,6 +4228,11 @@ export const FootballArena: React.FC<Props> = ({
     } else if (so.phase === "lineup") {
       drawShootoutLineup(ctx, so);
     } else if (so.phase === "done") {
+      // Stop all audio when the final shootout card is shown so the final
+      // scorecard is silent immediately.
+      const audioManager = getAudioManager();
+      audioManager.stopBackground();
+      resetAudioManager();
       drawShootoutDoneCard(ctx, so);
     } else {
       // Between kicks: scoreboard plus the sliding result banner.
@@ -3657,12 +4262,19 @@ export const FootballArena: React.FC<Props> = ({
       // Penalty mode: show only the zoomed-in penalty area, full width.
       drawPenaltyView(ctx);
       drawHud(ctx);
+      drawSlideFlash(ctx);
       return;
     }
 
-    // Normal mode: draw the pitch shifted below the HUD.
+    // Normal mode: draw the pitch shifted below the HUD. During the second half
+    // the whole pitch layer is mirrored horizontally so the teams appear to have
+    // switched ends (the simulation itself is never mirrored).
     ctx.save();
     ctx.translate(0, PITCH_OFFSET_Y);
+    if (state.secondHalf) {
+      ctx.translate(CANVAS_WIDTH, 0);
+      ctx.scale(-1, 1);
+    }
     drawPitch(ctx);
     state.homePlayers.forEach((player) => drawPlayer(ctx, player, homeTeam));
     state.awayPlayers.forEach((player) => drawPlayer(ctx, player, awayTeam));
@@ -3734,6 +4346,11 @@ export const FootballArena: React.FC<Props> = ({
 
       if (!matchEndedNotifiedRef.current) {
         matchEndedNotifiedRef.current = true;
+        // Silence all match audio immediately so the final score card is quiet.
+        const audioManager = getAudioManager();
+        audioManager.stopBackground();
+        endCommentary();
+        resetAudioManager();
         const so = state.shootout;
         const shootoutWinner = so?.winner ?? null;
         onMatchEnd?.({
@@ -3770,6 +4387,11 @@ export const FootballArena: React.FC<Props> = ({
     animationRef.current = requestAnimationFrame(gameLoop);
     return () => {
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
+      // Ensure no crowd/effect audio keeps playing once the arena unmounts
+      // (e.g. when the page switches to the final score card).
+      const audioManager = getAudioManager();
+      audioManager.stopBackground();
+      resetAudioManager();
     };
   }, [homeTeam, awayTeam, onMatchEnd]);
 
@@ -3813,7 +4435,21 @@ export const FootballArena: React.FC<Props> = ({
           }}
         />
         {matchState.matchEnded && (
-          <div className="match-ended-banner">
+          <div
+            style={{
+              position: "absolute",
+              left: `${((MARGIN + PITCH_WIDTH / 2) / CANVAS_WIDTH) * 100}%`,
+              top: `${((PITCH_OFFSET_Y + MARGIN + PITCH_HEIGHT / 2) / CANVAS_HEIGHT) * 100}%`,
+              transform: "translate(-50%, -50%)",
+              background: "rgba(2,6,12,0.88)",
+              color: "#fff",
+              padding: "14px 18px",
+              borderRadius: 12,
+              border: "1px solid rgba(255,255,255,0.12)",
+              fontWeight: 900,
+              zIndex: 20,
+            }}
+          >
             Match Ended: {matchState.homeScore} - {matchState.awayScore}
           </div>
         )}
@@ -3847,10 +4483,61 @@ export const FootballArena: React.FC<Props> = ({
               <div style={{ fontSize: 13, letterSpacing: 2, color: "#9fb0c8", fontWeight: 800 }}>
                 KICK-OFF
               </div>
-              <div style={{ fontSize: 26, fontWeight: 900, margin: "10px 0 4px" }}>
-                {homeTeam.flag} {homeTeam.shortCode}
-                <span style={{ color: "#ffd54f", margin: "0 10px" }}>vs</span>
-                {awayTeam.shortCode} {awayTeam.flag}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 12,
+                  margin: "16px 0 8px",
+                }}
+              >
+                <div
+                  style={{
+                    flex: 1,
+                    padding: "12px 6px",
+                    borderRadius: 12,
+                    background: `linear-gradient(160deg, ${homeTeam.primaryColor}, rgba(0,0,0,0.28))`,
+                    border: `1px solid ${homeTeam.secondaryColor || "rgba(255,255,255,0.3)"}`,
+                    boxShadow: "0 12px 24px rgba(0,0,0,0.4)",
+                    transform: "perspective(620px) rotateY(9deg)",
+                  }}
+                >
+                  <div style={{ fontSize: 32, lineHeight: 1 }}>{homeTeam.flag}</div>
+                  <div style={{ fontSize: 20, fontWeight: 900, marginTop: 4 }}>{homeTeam.shortCode}</div>
+                </div>
+                <div
+                  style={{
+                    flex: "0 0 auto",
+                    width: 48,
+                    height: 48,
+                    borderRadius: "50%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 20,
+                    fontWeight: 900,
+                    color: "#3a2a00",
+                    background: "radial-gradient(circle at 40% 35%, #fff7d6, #ffd54f 55%, #b8860b)",
+                    boxShadow: "0 6px 16px rgba(0,0,0,0.45)",
+                  }}
+                >
+                  VS
+                </div>
+                <div
+                  style={{
+                    flex: 1,
+                    padding: "12px 6px",
+                    borderRadius: 12,
+                    background: `linear-gradient(160deg, ${awayTeam.primaryColor}, rgba(0,0,0,0.28))`,
+                    border: `1px solid ${awayTeam.secondaryColor || "rgba(255,255,255,0.3)"}`,
+                    boxShadow: "0 12px 24px rgba(0,0,0,0.4)",
+                    transform: "perspective(620px) rotateY(-9deg)",
+                  }}
+                >
+                  <div style={{ fontSize: 32, lineHeight: 1 }}>{awayTeam.flag}</div>
+                  <div style={{ fontSize: 20, fontWeight: 900, marginTop: 4 }}>{awayTeam.shortCode}</div>
+                </div>
               </div>
               <div style={{ fontSize: 13, color: "#b7c5d8", marginBottom: 18 }}>
                 {homeTeam.name} &nbsp;—&nbsp; {awayTeam.name}
@@ -4027,6 +4714,35 @@ export const FootballArena: React.FC<Props> = ({
           )}
         </div>
 
+        <div
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            background: radarTeammateCount > 0 ? "rgba(79,195,247,0.12)" : "rgba(255,255,255,0.06)",
+            marginBottom: 12,
+            border: `1px solid ${radarTeammateCount > 0 ? "rgba(79,195,247,0.4)" : "rgba(255,255,255,0.08)"}`,
+          }}
+        >
+          <div style={{ fontSize: 11, color: "#9fb0c8", textTransform: "uppercase", fontWeight: 800 }}>
+            Pass Radar (~25m)
+          </div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 4 }}>
+            <span style={{ fontSize: 26, fontWeight: 900, color: radarTeammateCount > 0 ? "#4fc3f7" : "#7a869a" }}>
+              {radarTeammateCount}
+            </span>
+            <span style={{ fontSize: 12, color: "#b7c5d8" }}>
+              team-mate{radarTeammateCount === 1 ? "" : "s"} in range
+            </span>
+          </div>
+          <div style={{ fontSize: 11, color: "#8a97ab", marginTop: 2 }}>
+            {currentHolder
+              ? radarTeammateCount > 0
+                ? "Good to pass — nearest in radar will receive an aerial ball."
+                : "No team-mate in radar — pass will find the nearest player anywhere."
+              : "No ball carrier."}
+          </div>
+        </div>
+
         <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
           <button
             onClick={() => issueCardToHolder("yellow")}
@@ -4042,6 +4758,29 @@ export const FootballArena: React.FC<Props> = ({
           >
             Red card holder
           </button>
+        </div>
+
+        <div style={{ height: 1, background: "rgba(255,255,255,0.12)", margin: "12px 0" }} />
+
+        <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>Striker Actions</div>
+        <div style={{ display: "grid", gap: 8, marginBottom: 4 }}>
+          <button
+            onClick={passToNearestTeammate}
+            disabled={!currentHolder}
+            style={controlButtonStyle("#4fc3f7", "#04121f", !currentHolder)}
+          >
+            ⬆ Pass (aerial){currentHolder ? ` · ${radarTeammateCount} in radar` : ""}
+          </button>
+          <button
+            onClick={kickAtGoal}
+            disabled={!currentHolder}
+            style={controlButtonStyle("#ff8a65", "#1f0a04", !currentHolder)}
+          >
+            ⚽ Kick goal (shoot now)
+          </button>
+        </div>
+        <div style={{ fontSize: 11, color: "#9fb0c8", lineHeight: 1.5, marginBottom: 6 }}>
+          Pass lofts the ball to the best team-mate (ahead if possible, else back). Kick goal makes the carrier shoot at once.
         </div>
 
         <div style={{ height: 1, background: "rgba(255,255,255,0.12)", margin: "12px 0" }} />

@@ -1464,8 +1464,8 @@ export const WORLD_CUP_2026_TEAMS: FootballTeam[] = [
   // GROUP C
   { id: "BRA", name: "Brazil", shortCode: "BRA", countryCode: "BR", flag: "🇧🇷", primaryColor: "#009C3B", secondaryColor: "#FFDF00", accentColor: "#002776", players: brazilSquad, overallRating: 87, attackRating: 89, defenseRating: 86, midfieldRating: 85 },
   { id: "HAI", name: "Haiti", shortCode: "HAI", countryCode: "HT", flag: "🇭🇹", primaryColor: "#00209F", secondaryColor: "#FFFFFF", accentColor: "#D21034", players: haitiSquad, overallRating: 75, attackRating: 76, defenseRating: 74, midfieldRating: 74 },
-  { id: "MAR", name: "Morocco", shortCode: "MAR", countryCode: "MA", flag: "🇲🇦", primaryColor: "#C1272D", secondaryColor: "#FFFFFF", accentColor: "#006233", players: moroccoSquad, overallRating: 82, attackRating: 83, defenseRating: 81, midfieldRating: 81 },
-  { id: "SCO", name: "Scotland", shortCode: "SCO", countryCode: "GB", flag: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", primaryColor: "#00529B", secondaryColor: "#FFFFFF", accentColor: "#CE1126", players: scotlandSquad, overallRating: 79, attackRating: 79, defenseRating: 79, midfieldRating: 80 },
+  { id: "MAR", name: "Morocco", shortCode: "MOR", countryCode: "MO", flag: "🇲o", primaryColor: "#C1272D", secondaryColor: "#FFFFFF", accentColor: "#006233", players: moroccoSquad, overallRating: 82, attackRating: 83, defenseRating: 81, midfieldRating: 81 },
+  { id: "SCO", name: "Scotland", shortCode: "SCO", countryCode: "SC", flag: "🇸🇨", primaryColor: "#00529B", secondaryColor: "#FFFFFF", accentColor: "#CE1126", players: scotlandSquad, overallRating: 79, attackRating: 79, defenseRating: 79, midfieldRating: 80 },
 
   // GROUP D
   { id: "AUS", name: "Australia", shortCode: "AUS", countryCode: "AU", flag: "🇦🇺", primaryColor: "#00843D", secondaryColor: "#FFCD00", accentColor: "#003DA5", players: australiaSquad, overallRating: 78, attackRating: 78, defenseRating: 77, midfieldRating: 77 },
@@ -1517,7 +1517,7 @@ export const WORLD_CUP_2026_TEAMS: FootballTeam[] = [
 
   // GROUP L
   { id: "CRO", name: "Croatia", shortCode: "CRO", countryCode: "HR", flag: "🇭🇷", primaryColor: "#FF0000", secondaryColor: "#FFFFFF", accentColor: "#171796", players: croatiaSquad, overallRating: 83, attackRating: 82, defenseRating: 83, midfieldRating: 85 },
-  { id: "ENG", name: "England", shortCode: "ENG", countryCode: "GB", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", primaryColor: "#FFFFFF", secondaryColor: "#CE1124", accentColor: "#012169", players: englandSquad, overallRating: 86, attackRating: 87, defenseRating: 85, midfieldRating: 86 },
+  { id: "ENG", name: "England", shortCode: "ENG", countryCode: "UK", flag: "🇪🇳🇬", primaryColor: "#FFFFFF", secondaryColor: "#CE1124", accentColor: "#012169", players: englandSquad, overallRating: 86, attackRating: 87, defenseRating: 85, midfieldRating: 86 },
   { id: "GHA", name: "Ghana", shortCode: "GHA", countryCode: "GH", flag: "🇬🇭", primaryColor: "#006B3F", secondaryColor: "#FCD116", accentColor: "#CE1126", players: ghanaSquad, overallRating: 78, attackRating: 79, defenseRating: 77, midfieldRating: 78 },
   { id: "PAN", name: "Panama", shortCode: "PAN", countryCode: "PA", flag: "🇵🇦", primaryColor: "#005293", secondaryColor: "#FFFFFF", accentColor: "#D21034", players: panamaSquad, overallRating: 77, attackRating: 77, defenseRating: 77, midfieldRating: 77 },
 ];
