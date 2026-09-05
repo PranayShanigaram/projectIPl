@@ -1,7 +1,7 @@
 {
-  "name": "iplproject",
+  "name": "ipl-cricket",
   "version": "1.0.0",
-  "description": "IPL 1v1 Bubble Brawl Game - Complete 1v1 game mechanics with physics, collisions, spikes, blades, and power-ups",
+  "description": "Standalone IPL Cricket game",
   "main": "server/index.js",
   "scripts": {
     "start": "cd server && node index.js",

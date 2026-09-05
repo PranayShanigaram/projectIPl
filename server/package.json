@@ -1,7 +1,7 @@
 {
-  "name": "iplproject-server",
+  "name": "ipl-cricket-server",
   "version": "1.0.0",
-  "description": "IPL Project Server for 1v1 Bubble Brawl",
+  "description": "IPL Cricket game server",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

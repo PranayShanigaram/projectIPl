@@ -5,7 +5,7 @@ const path = require("path");
 const CommentaryGenerator = require("./commentaryGenerator");
 
 const app = express();
-const PORT = 5000;
+const PORT = Number(process.env.PORT || 5001);
 
 app.use(cors());
 app.use(express.json());
@@ -573,8 +573,8 @@ app.post("/api/cricket/backup", (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 IPL Brawl 1v1 server running on http://localhost:${PORT}`);
+if (require.main === module) app.listen(PORT, () => {
+  console.log(`🚀 IPL Cricket server running on http://localhost:${PORT}`);
   console.log(`📊 Brawl stats loaded: ${Object.keys(brawlStore.totals_1v1 || {}).length} players, ${Object.keys(brawlStore.games || {}).length} games`);
 });
 
@@ -805,3 +805,5 @@ app.get("/api/football/commentary/active", (req, res) => {
     res.status(500).json({ error: "failed to list sessions" });
   }
 });
+
+module.exports = app;

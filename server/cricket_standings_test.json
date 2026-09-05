@@ -13,15 +13,15 @@
   },
   {
     "shortName": "DC",
-    "played": 0,
-    "won": 0,
+    "played": 1,
+    "won": 1,
     "lost": 0,
     "tied": 0,
-    "totalRunsScored": 0,
-    "totalOversPlayed": 0,
-    "totalRunsConceded": 0,
-    "totalOversBowled": 0,
-    "pts": 0
+    "totalRunsScored": 54,
+    "totalOversPlayed": 4.833333333333333,
+    "totalRunsConceded": 53,
+    "totalOversBowled": 5.666666666666667,
+    "pts": 2
   },
   {
     "shortName": "GT",
@@ -109,14 +109,14 @@
   },
   {
     "shortName": "SRH",
-    "played": 0,
+    "played": 1,
     "won": 0,
-    "lost": 0,
+    "lost": 1,
     "tied": 0,
-    "totalRunsScored": 0,
-    "totalOversPlayed": 0,
-    "totalRunsConceded": 0,
-    "totalOversBowled": 0,
+    "totalRunsScored": 53,
+    "totalOversPlayed": 5.666666666666667,
+    "totalRunsConceded": 54,
+    "totalOversBowled": 4.833333333333333,
     "pts": 0
   }
 ]

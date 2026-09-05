@@ -6094,7 +6094,7 @@ const MatchScreen: React.FC<{
             <button
               onClick={() => {
                 if (!confirm("Clear MAIN stats (matches + standings)?")) return;
-                fetch("http://localhost:5000/api/cricket/clear/main", { method: "DELETE" }).catch(() => {});
+                  fetch("http://localhost:5000/api/cricket/clear/main", { method: "DELETE" }).catch(() => {});
                 localStorage.removeItem("ipl_brawl_tournament_main");
                 if (!testMode) onResetTournament();
               }}
@@ -6103,7 +6103,7 @@ const MatchScreen: React.FC<{
             <button
               onClick={() => {
                 if (!confirm("Clear TEST stats (matches + standings)?")) return;
-                fetch("http://localhost:5000/api/cricket/clear/test", { method: "DELETE" }).catch(() => {});
+                  fetch("http://localhost:5000/api/cricket/clear/test", { method: "DELETE" }).catch(() => {});
                 localStorage.removeItem("ipl_brawl_tournament_test");
                 if (testMode) onResetTournament();
               }}
@@ -6112,7 +6112,7 @@ const MatchScreen: React.FC<{
             <button
               onClick={() => {
                 if (!confirm("Clear ALL stats (main + test)?")) return;
-                fetch("http://localhost:5000/api/cricket/clear/both", { method: "DELETE" }).catch(() => {});
+                  fetch("http://localhost:5000/api/cricket/clear/both", { method: "DELETE" }).catch(() => {});
                 localStorage.removeItem("ipl_brawl_tournament_main");
                 localStorage.removeItem("ipl_brawl_tournament_test");
                 onResetTournament();
@@ -6125,7 +6125,7 @@ const MatchScreen: React.FC<{
           <div style={{ marginBottom: 10, width: "100%" }}>
             <button
               onClick={() => {
-                fetch("http://localhost:5000/api/cricket/backup", { method: "POST" })
+                  fetch("http://localhost:5000/api/cricket/backup", { method: "POST" })
                   .then(r => r.json())
                   .then(d => { if (d.ok) alert(`Backup saved: ${d.stamp}\nFiles: ${d.copied.join(", ")}`); else alert("Backup failed"); })
                   .catch(() => alert("Backup failed — server unreachable"));
